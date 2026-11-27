@@ -1,0 +1,13 @@
+stages:
+  data_ingestion:
+    cmd: uv run python -m object_detection_with_fasterrcnn.pipeline.stage_01_data_ingestion
+    deps:
+      - src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
+      - src/object_detection_with_fasterrcnn/components/data_ingestion.py
+      - src/object_detection_with_fasterrcnn/configuration/configuration.py
+    params:
+      - config/config.yaml:
+          - data_ingestion
+    outs:
+      - artifacts/data_ingestion/raw_data
+      

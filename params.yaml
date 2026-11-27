@@ -1,0 +1,5 @@
+data_split:
+  test_split_ratio : 0.2
+  val_split_ratio: 0.2
+  seed: 42
+  

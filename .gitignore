@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Artifacts
+artifacts/*
+
+#Tensorboard logs
+tensorboard_logs/*
