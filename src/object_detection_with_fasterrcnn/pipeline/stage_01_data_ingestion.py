@@ -1,7 +1,7 @@
 from object_detection_with_fasterrcnn.configuration.configuration import ConfigurationManager
 from object_detection_with_fasterrcnn.components.data_ingestion import DataIngestion
 from object_detection_with_fasterrcnn.entity.artifact_entity import DataIngestionArtifact
-from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
 
 logger = get_logger(__name__)
 
@@ -14,6 +14,7 @@ class DataIngestionPipeline:
 
 
 if __name__=="__main__":
+    setup_logging()
     logger.info(f"->->->Stage '{STAGE_NAME}' started ->->->")
     try:
         artifact = DataIngestionPipeline().run()

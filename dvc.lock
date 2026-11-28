@@ -1,0 +1,35 @@
+schema: '2.0'
+stages:
+  data_ingestion:
+    cmd: uv run python -m 
+      object_detection_with_fasterrcnn.pipeline.stage_01_data_ingestion
+    deps:
+    - path: src/object_detection_with_fasterrcnn/components/data_ingestion.py
+      hash: md5
+      md5: ad706fa83b2910059d1549b7149c976b
+      size: 3145
+    - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
+      hash: md5
+      md5: e6f616621afa208ec0d427e207a7d79c
+      size: 4447
+    - path: 
+        src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
+      hash: md5
+      md5: 504f2b60a2dc61563dd76cb176a1fa00
+      size: 993
+    params:
+      config/config.yaml:
+        data_ingestion:
+          root_dir: artifacts/data_ingestion
+          dataset_name: issaisasank/guns-object-detection
+          raw_data_dir: artifacts/data_ingestion/raw_data
+          required_subfolders:
+          - Images
+          - Labels
+          images_subfolder: Images
+    outs:
+    - path: artifacts/data_ingestion/raw_data
+      hash: md5
+      md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
+      size: 2442191
+      nfiles: 666

@@ -4,3 +4,7 @@ data_ingestion:
   root_dir: artifacts/data_ingestion
   dataset_name : "issaisasank/guns-object-detection"
   raw_data_dir: artifacts/data_ingestion/raw_data
+  required_subfolders:
+    - Images
+    - Labels
+  images_subfolder: Images
