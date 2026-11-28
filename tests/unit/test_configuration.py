@@ -5,12 +5,15 @@ import pytest
 from object_detection_with_fasterrcnn.configuration.configuration import ConfigurationManager
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 
-VALID_CONFIG = """
+SUBFOLDERS_BLOCK = "  required_subfolders:\n    - Images\n    - Labels\n"
+
+VALID_CONFIG = f"""
 artifacts_root: artifacts
 data_ingestion:
   root_dir: artifacts/data_ingestion
   dataset_name: "owner/dataset"
   raw_data_dir: artifacts/data_ingestion/raw_data
+{SUBFOLDERS_BLOCK}  images_subfolder: Images
 """
 VALID_PARAMS = "data_split:\n  seed: 42\n"
 
@@ -32,7 +35,7 @@ def test_init_creates_artifacts_root(make_manager, tmp_path: Path) -> None:
     assert (tmp_path / "artifacts").is_dir()
 
 
-def test_data_ingestion_config_paths(make_manager, tmp_path: Path) -> None:
+def test_data_ingestion_config_values(make_manager, tmp_path: Path) -> None:
     config = make_manager().get_data_ingestion_config()
 
     for path in (config.root_dir, config.raw_data_dir):
@@ -41,6 +44,8 @@ def test_data_ingestion_config_paths(make_manager, tmp_path: Path) -> None:
     assert config.root_dir.is_dir()
     assert not config.raw_data_dir.exists()  # outputs are the component's job
     assert config.dataset_name == "owner/dataset"
+    assert config.required_subfolders == ("Images", "Labels")
+    assert config.images_subfolder == "Images"
 
 
 def test_getter_twice(make_manager) -> None:
@@ -51,6 +56,28 @@ def test_getter_twice(make_manager) -> None:
 def test_missing_key(make_manager) -> None:
     broken = VALID_CONFIG.replace("  raw_data_dir: artifacts/data_ingestion/raw_data\n", "")
     with pytest.raises(CustomException, match="raw_data_dir"):
+        make_manager(broken).get_data_ingestion_config()
+
+
+@pytest.mark.parametrize(
+    ("bad_block", "expected"),
+    [
+        ("  required_subfolders: []\n", "non-empty list"),
+        ("  required_subfolders: Images\n", "non-empty list"),
+        ("  required_subfolders:\n    - Images\n    - Images\n", "duplicate"),
+        ("  required_subfolders:\n    - ../Images\n    - Labels\n", "not a plain folder name"),
+        ("  required_subfolders:\n    - ' Images'\n    - Labels\n", "not a plain folder name"),
+    ],
+)
+def test_invalid_required_subfolders(make_manager, bad_block: str, expected: str) -> None:
+    broken = VALID_CONFIG.replace(SUBFOLDERS_BLOCK, bad_block)
+    with pytest.raises(CustomException, match=expected):
+        make_manager(broken).get_data_ingestion_config()
+
+
+def test_images_subfolder_must_be_required(make_manager) -> None:
+    broken = VALID_CONFIG.replace("images_subfolder: Images", "images_subfolder: Annotations")
+    with pytest.raises(CustomException, match="images_subfolder"):
         make_manager(broken).get_data_ingestion_config()
 
 
