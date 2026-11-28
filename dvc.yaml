@@ -10,4 +10,21 @@ stages:
           - data_ingestion
     outs:
       - artifacts/data_ingestion/raw_data
-      
+  data_validation:
+    cmd: uv run python -m object_detection_with_fasterrcnn.pipeline.stage_02_data_validation
+    deps:
+      - artifacts/data_ingestion/raw_data
+      - src/object_detection_with_fasterrcnn/pipeline/stage_02_data_validation.py
+      - src/object_detection_with_fasterrcnn/components/data_validation.py
+      - src/object_detection_with_fasterrcnn/utils/label_utils.py
+      - src/object_detection_with_fasterrcnn/utils/image_utils.py
+      - src/object_detection_with_fasterrcnn/configuration/configuration.py
+    params:
+      - data_validation            # from params.yaml
+      - config/config.yaml:
+          - data_validation
+    outs:
+      - artifacts/data_validation/manifest.json
+    metrics:
+      - artifacts/data_validation/report.json:
+          cache: false

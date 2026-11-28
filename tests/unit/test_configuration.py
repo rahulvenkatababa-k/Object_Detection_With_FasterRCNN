@@ -7,20 +7,40 @@ from object_detection_with_fasterrcnn.custom_exception.custom_exception import C
 
 SUBFOLDERS_BLOCK = "  required_subfolders:\n    - Images\n    - Labels\n"
 
-VALID_CONFIG = f"""
-artifacts_root: artifacts
-data_ingestion:
+INGESTION_BLOCK = f"""data_ingestion:
   root_dir: artifacts/data_ingestion
   dataset_name: "owner/dataset"
   raw_data_dir: artifacts/data_ingestion/raw_data
 {SUBFOLDERS_BLOCK}  images_subfolder: Images
 """
-VALID_PARAMS = "data_split:\n  seed: 42\n"
+
+VALIDATION_BLOCK = """data_validation:
+  root_dir: artifacts/data_validation
+  raw_data_dir: artifacts/data_ingestion/raw_data
+  images_subfolder: Images
+  labels_subfolder: Labels
+  report_file: artifacts/data_validation/report.json
+  manifest_file: artifacts/data_validation/manifest.json
+"""
+
+VALID_PARAMS = """data_split:
+  seed: 42
+data_validation:
+  max_invalid_fraction: 0.05
+  min_box_size: 1
+"""
+
+
+def build_config(ingestion: str = INGESTION_BLOCK, validation: str = VALIDATION_BLOCK) -> str:
+    return f"artifacts_root: artifacts\n{ingestion}{validation}"
+
+
+VALID_CONFIG = build_config()
 
 
 @pytest.fixture
 def make_manager(tmp_path: Path):
-    """Factory fixture: each test can pass its own (broken) config text."""
+    """Factory fixture: each test can pass its own (broken) config or params text."""
     def _make(config_text: str = VALID_CONFIG, params_text: str = VALID_PARAMS) -> ConfigurationManager:
         config_path = tmp_path / "config.yaml"
         params_path = tmp_path / "params.yaml"
@@ -30,10 +50,31 @@ def make_manager(tmp_path: Path):
     return _make
 
 
+# ---------------- manager ----------------
+
 def test_init_creates_artifacts_root(make_manager, tmp_path: Path) -> None:
     make_manager()
     assert (tmp_path / "artifacts").is_dir()
 
+
+def test_missing_artifacts_root(make_manager) -> None:
+    with pytest.raises(CustomException, match="artifacts_root"):
+        make_manager(VALID_CONFIG.replace("artifacts_root: artifacts\n", ""))
+
+
+def test_missing_section(make_manager) -> None:
+    with pytest.raises(CustomException, match="data_ingestion"):
+        make_manager("artifacts_root: artifacts\n").get_data_ingestion_config()
+
+
+def test_error_points_to_getter_not_helper(make_manager) -> None:
+    broken = build_config(ingestion=INGESTION_BLOCK.replace("  raw_data_dir: artifacts/data_ingestion/raw_data\n", ""))
+    with pytest.raises(CustomException) as exc_info:
+        make_manager(broken).get_data_ingestion_config()
+    assert exc_info.value.function_name == "get_data_ingestion_config"
+
+
+# ---------------- data ingestion ----------------
 
 def test_data_ingestion_config_values(make_manager, tmp_path: Path) -> None:
     config = make_manager().get_data_ingestion_config()
@@ -53,8 +94,8 @@ def test_getter_twice(make_manager) -> None:
     assert manager.get_data_ingestion_config() == manager.get_data_ingestion_config()
 
 
-def test_missing_key(make_manager) -> None:
-    broken = VALID_CONFIG.replace("  raw_data_dir: artifacts/data_ingestion/raw_data\n", "")
+def test_ingestion_missing_key(make_manager) -> None:
+    broken = build_config(ingestion=INGESTION_BLOCK.replace("  raw_data_dir: artifacts/data_ingestion/raw_data\n", ""))
     with pytest.raises(CustomException, match="raw_data_dir"):
         make_manager(broken).get_data_ingestion_config()
 
@@ -70,28 +111,67 @@ def test_missing_key(make_manager) -> None:
     ],
 )
 def test_invalid_required_subfolders(make_manager, bad_block: str, expected: str) -> None:
-    broken = VALID_CONFIG.replace(SUBFOLDERS_BLOCK, bad_block)
+    broken = build_config(ingestion=INGESTION_BLOCK.replace(SUBFOLDERS_BLOCK, bad_block))
     with pytest.raises(CustomException, match=expected):
         make_manager(broken).get_data_ingestion_config()
 
 
 def test_images_subfolder_must_be_required(make_manager) -> None:
-    broken = VALID_CONFIG.replace("images_subfolder: Images", "images_subfolder: Annotations")
+    broken = build_config(ingestion=INGESTION_BLOCK.replace("images_subfolder: Images", "images_subfolder: Annotations"))
     with pytest.raises(CustomException, match="images_subfolder"):
         make_manager(broken).get_data_ingestion_config()
 
 
-def test_path_outside_artifacts_root(make_manager) -> None:
-    broken = VALID_CONFIG.replace("raw_data_dir: artifacts/", "raw_data_dir: artifact/")
+def test_ingestion_path_outside_artifacts_root(make_manager) -> None:
+    broken = build_config(ingestion=INGESTION_BLOCK.replace("raw_data_dir: artifacts/", "raw_data_dir: artifact/"))
     with pytest.raises(CustomException, match="outside artifacts_root"):
         make_manager(broken).get_data_ingestion_config()
 
 
-def test_missing_section(make_manager) -> None:
-    with pytest.raises(CustomException, match="data_ingestion"):
-        make_manager("artifacts_root: artifacts\n").get_data_ingestion_config()
+# ---------------- data validation ----------------
+
+def test_data_validation_config_values(make_manager, tmp_path: Path) -> None:
+    config = make_manager().get_data_validation_config()
+
+    assert config.root_dir.is_dir()
+    assert config.report_file.is_relative_to(config.root_dir)
+    assert config.manifest_file.is_relative_to(config.root_dir)
+    assert not config.report_file.exists()  # outputs are the component's job
+    assert config.raw_data_dir.is_relative_to(tmp_path.resolve())
+    assert (config.images_subfolder, config.labels_subfolder) == ("Images", "Labels")
+    # converted at the boundary: YAML gave int 1, entity holds float
+    assert isinstance(config.min_box_size, float) and config.min_box_size == 1.0
+    assert isinstance(config.max_invalid_fraction, float) and config.max_invalid_fraction == 0.05
 
 
-def test_missing_artifacts_root(make_manager) -> None:
-    with pytest.raises(CustomException, match="artifacts_root"):
-        make_manager(VALID_CONFIG.replace("artifacts_root: artifacts\n", ""))
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("max_invalid_fraction: 0.05", "max_invalid_fraction: 1.5", "<= 1.0"),
+        ("max_invalid_fraction: 0.05", "max_invalid_fraction: -0.1", ">= 0.0"),
+        ("max_invalid_fraction: 0.05", "max_invalid_fraction: abc", "finite number"),
+        ("max_invalid_fraction: 0.05", "max_invalid_fraction: true", "finite number"),
+        ("max_invalid_fraction: 0.05", "max_invalid_fraction: .nan", "finite number"),
+        ("min_box_size: 1", "min_box_size: -1", ">= 0.0"),
+        ("  min_box_size: 1\n", "", "min_box_size"),
+    ],
+)
+def test_invalid_validation_params(make_manager, old: str, new: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(params_text=VALID_PARAMS.replace(old, new)).get_data_validation_config()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("report_file: artifacts/data_validation/", "report_file: artifacts/data_ingestion/", "outside"),
+        ("manifest_file: artifacts/data_validation/manifest.json", "manifest_file: artifacts/data_validation/report.json", "different files"),
+        ("labels_subfolder: Labels", "labels_subfolder: Images", "must be different"),
+        ("labels_subfolder: Labels", "labels_subfolder: ../Labels", "plain folder name"),
+        ("  root_dir: artifacts/data_validation\n", "", "root_dir"),
+    ],
+)
+def test_invalid_validation_config(make_manager, old: str, new: str, expected: str) -> None:
+    broken = build_config(validation=VALIDATION_BLOCK.replace(old, new))
+    with pytest.raises(CustomException, match=expected):
+        make_manager(broken).get_data_validation_config()

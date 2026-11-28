@@ -1,9 +1,10 @@
+import math
 from pathlib import Path
-from typing import Any
+from typing import Any, NoReturn
 
 from object_detection_with_fasterrcnn.constants import CONFIG_FILE_PATH, PARAMS_FILE_PATH, ROOT_DIR
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
-from object_detection_with_fasterrcnn.entity.config_entity import DataIngestionConfig
+from object_detection_with_fasterrcnn.entity.config_entity import DataIngestionConfig, DataValidationConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.utils.common import create_directories, read_yaml
 
@@ -21,34 +22,52 @@ class ConfigurationManager:
         self.config = read_yaml(config_path)
         self.params = read_yaml(params_path)
 
-        artifacts_root = self._require(self.config, "artifacts_root", section="config")
+        artifacts_root = self._require(self.config, "artifacts_root", "config")
         self.artifacts_root = (self.root_dir / artifacts_root).resolve()
         create_directories([self.artifacts_root])
 
-    # ---------- reusable helpers ----------
+    # ================= reusable helpers =================
+    # stacklevel: 1 = the line calling _fail; each helper that fails on
+    # behalf of its caller passes stacklevel + 1 (same rule as logging).
 
     @staticmethod
-    def _fail(message: str) -> None:
-        logger.error(message)
-        raise CustomException(message)
+    def _fail(message: str, stacklevel: int = 1) -> NoReturn:
+        logger.error(message, stacklevel=stacklevel + 1)
+        raise CustomException(message, stacklevel=stacklevel + 1)
 
     @classmethod
-    def _require(cls, mapping: dict[str, Any], key: str, section: str) -> Any:
+    def _require(cls, mapping: dict[str, Any], key: str, section: str, stacklevel: int = 2) -> Any:
         if key not in mapping or mapping[key] is None:
-            cls._fail(f"Missing required key '{key}' in section '{section}'")
+            cls._fail(f"Missing required key '{key}' in section '{section}'", stacklevel=stacklevel)
         return mapping[key]
 
-    def _get_section(self, source: dict[str, Any], name: str) -> dict[str, Any]:
-        section = self._require(source, name, section="top level")
+    @classmethod
+    def _get_section(cls, source: dict[str, Any], name: str, stacklevel: int = 2) -> dict[str, Any]:
+        section = cls._require(source, name, "top level", stacklevel=stacklevel + 1)
         if not isinstance(section, dict):
-            self._fail(f"Section '{name}' must be a mapping, got {type(section).__name__}")
+            cls._fail(f"Section '{name}' must be a mapping, got {type(section).__name__}", stacklevel=stacklevel)
         return section
 
-    def _resolve_artifact_path(self, value: str, key: str) -> Path:
-        path = (self.root_dir / value).resolve()
-        if not path.is_relative_to(self.artifacts_root):
-            self._fail(f"'{key}' resolves to {path}, which is outside artifacts_root {self.artifacts_root}")
-        return path
+    @classmethod
+    def _require_number(
+        cls,
+        mapping: dict[str, Any],
+        key: str,
+        section: str,
+        min_value: float | None = None,
+        max_value: float | None = None,
+        stacklevel: int = 2,
+    ) -> float:
+        value = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        # bool is a subclass of int in Python, so `true` would pass as 1 without this check
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+            cls._fail(f"'{section}.{key}' must be a finite number, got {value!r}", stacklevel=stacklevel)
+        value = float(value)
+        if min_value is not None and value < min_value:
+            cls._fail(f"'{section}.{key}' must be >= {min_value}, got {value}", stacklevel=stacklevel)
+        if max_value is not None and value > max_value:
+            cls._fail(f"'{section}.{key}' must be <= {max_value}, got {value}", stacklevel=stacklevel)
+        return value
 
     @staticmethod
     def _is_plain_name(name: Any) -> bool:
@@ -61,32 +80,56 @@ class ConfigurationManager:
             and "\\" not in name
         )
 
-    # ---------- one getter per stage ----------
+    @classmethod
+    def _require_folder_name(cls, mapping: dict[str, Any], key: str, section: str, stacklevel: int = 2) -> str:
+        name = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        if not cls._is_plain_name(name):
+            cls._fail(f"'{section}.{key}' is '{name}', which is not a plain folder name", stacklevel=stacklevel)
+        return name
+
+    def _require_artifact_path(
+        self,
+        mapping: dict[str, Any],
+        key: str,
+        section: str,
+        inside: Path | None = None,
+        stacklevel: int = 2,
+    ) -> Path:
+        """Required path, resolved against root_dir, inside artifacts_root (and `inside`, if given)."""
+        value = self._require(mapping, key, section, stacklevel=stacklevel + 1)
+        path = (self.root_dir / value).resolve()
+        if not path.is_relative_to(self.artifacts_root):
+            self._fail(
+                f"'{section}.{key}' resolves to {path}, which is outside artifacts_root {self.artifacts_root}",
+                stacklevel=stacklevel,
+            )
+        if inside is not None and not path.is_relative_to(inside):
+            self._fail(f"'{section}.{key}' resolves to {path}, which is outside {inside}", stacklevel=stacklevel)
+        return path
+
+    # ================= one getter per stage =================
 
     def get_data_ingestion_config(self) -> DataIngestionConfig:
-        section = self._get_section(self.config, "data_ingestion")
+        name = "data_ingestion"
+        section = self._get_section(self.config, name)
 
-        root_dir = self._resolve_artifact_path(
-            self._require(section, "root_dir", "data_ingestion"), "data_ingestion.root_dir"
-        )
-        raw_data_dir = self._resolve_artifact_path(
-            self._require(section, "raw_data_dir", "data_ingestion"), "data_ingestion.raw_data_dir"
-        )
-        dataset_name = str(self._require(section, "dataset_name", "data_ingestion"))
+        root_dir = self._require_artifact_path(section, "root_dir", name)
+        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)
+        dataset_name = str(self._require(section, "dataset_name", name))
 
-        subfolders = self._require(section, "required_subfolders", "data_ingestion")
+        subfolders = self._require(section, "required_subfolders", name)
         if not isinstance(subfolders, list) or not subfolders:
-            self._fail("'data_ingestion.required_subfolders' must be a non-empty list of folder names")
-        for name in subfolders:
-            if not self._is_plain_name(name):
-                self._fail(f"'data_ingestion.required_subfolders' contains '{name}', which is not a plain folder name")
+            self._fail(f"'{name}.required_subfolders' must be a non-empty list of folder names")
+        for folder in subfolders:
+            if not self._is_plain_name(folder):
+                self._fail(f"'{name}.required_subfolders' contains '{folder}', which is not a plain folder name")
         if len(set(subfolders)) != len(subfolders):
-            self._fail(f"'data_ingestion.required_subfolders' contains duplicate names: {subfolders}")
+            self._fail(f"'{name}.required_subfolders' contains duplicate names: {subfolders}")
 
-        images_subfolder = self._require(section, "images_subfolder", "data_ingestion")
+        images_subfolder = self._require_folder_name(section, "images_subfolder", name)
         if images_subfolder not in subfolders:
             self._fail(
-                f"'data_ingestion.images_subfolder' must be one of required_subfolders {subfolders}, "
+                f"'{name}.images_subfolder' must be one of required_subfolders {subfolders}, "
                 f"got '{images_subfolder}'"
             )
 
@@ -99,4 +142,38 @@ class ConfigurationManager:
             required_subfolders=tuple(subfolders),
             images_subfolder=images_subfolder,
         )
-    
+
+    def get_data_validation_config(self) -> DataValidationConfig:
+        name = "data_validation"
+        section = self._get_section(self.config, name)
+        params = self._get_section(self.params, name)
+
+        root_dir = self._require_artifact_path(section, "root_dir", name)
+        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)  # input: existence checked at run time
+
+        images_subfolder = self._require_folder_name(section, "images_subfolder", name)
+        labels_subfolder = self._require_folder_name(section, "labels_subfolder", name)
+        if images_subfolder == labels_subfolder:
+            self._fail(f"'{name}.images_subfolder' and '{name}.labels_subfolder' must be different, both are '{images_subfolder}'")
+
+        # outputs must live in this stage's own folder (DVC forbids overlapping outputs)
+        report_file = self._require_artifact_path(section, "report_file", name, inside=root_dir)
+        manifest_file = self._require_artifact_path(section, "manifest_file", name, inside=root_dir)
+        if report_file == manifest_file:
+            self._fail(f"'{name}.report_file' and '{name}.manifest_file' must be different files")
+
+        max_invalid_fraction = self._require_number(params, "max_invalid_fraction", name, min_value=0.0, max_value=1.0)
+        min_box_size = self._require_number(params, "min_box_size", name, min_value=0.0)
+
+        create_directories([root_dir])
+
+        return DataValidationConfig(
+            root_dir=root_dir,
+            raw_data_dir=raw_data_dir,
+            images_subfolder=images_subfolder,
+            labels_subfolder=labels_subfolder,
+            report_file=report_file,
+            manifest_file=manifest_file,
+            max_invalid_fraction=max_invalid_fraction,
+            min_box_size=min_box_size,
+        )

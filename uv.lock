@@ -1980,6 +1980,7 @@ default-groups = ["dev", "train"]
 dependencies = [
     { name = "numpy" },
     { name = "opencv-python-headless" },
+    { name = "pillow" },
     { name = "pyyaml" },
     { name = "torch" },
     { name = "torchvision" },
@@ -2006,6 +2007,7 @@ train = [
 requires-dist = [
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "opencv-python-headless", specifier = ">=5.1.0.95" },
+    { name = "pillow", specifier = ">=13.0.0" },
     { name = "pyyaml", specifier = ">=6.0.2" },
     { name = "torch", specifier = ">=2.15.0", index = "https://download.pytorch.org/whl/cu132" },
     { name = "torchvision", specifier = ">=0.29.2", index = "https://download.pytorch.org/whl/cu132" },
