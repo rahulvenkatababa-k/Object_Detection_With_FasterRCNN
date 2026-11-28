@@ -10,8 +10,8 @@ stages:
       size: 3145
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: e6f616621afa208ec0d427e207a7d79c
-      size: 4447
+      md5: 5bd98633662bb0c4facf7e09f5318c2d
+      size: 8529
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
       hash: md5
@@ -33,3 +33,55 @@ stages:
       md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
       size: 2442191
       nfiles: 666
+  data_validation:
+    cmd: uv run python -m 
+      object_detection_with_fasterrcnn.pipeline.stage_02_data_validation
+    deps:
+    - path: artifacts/data_ingestion/raw_data
+      hash: md5
+      md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
+      size: 2442191
+      nfiles: 666
+    - path: src/object_detection_with_fasterrcnn/components/data_validation.py
+      hash: md5
+      md5: c3a1fe6163b3cc761b98751b1098bd06
+      size: 7243
+    - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
+      hash: md5
+      md5: 5bd98633662bb0c4facf7e09f5318c2d
+      size: 8529
+    - path: 
+        src/object_detection_with_fasterrcnn/pipeline/stage_02_data_validation.py
+      hash: md5
+      md5: 18be11b985d2f2b078d3a330b2c535bd
+      size: 1069
+    - path: src/object_detection_with_fasterrcnn/utils/image_utils.py
+      hash: md5
+      md5: 4dcb7512ac14cb47297222ef47617800
+      size: 877
+    - path: src/object_detection_with_fasterrcnn/utils/label_utils.py
+      hash: md5
+      md5: 9015fc6f62649598c13e8690d50f4974
+      size: 2769
+    params:
+      params.yaml:
+        data_validation:
+          max_invalid_fraction: 0.05
+          min_box_size: 1
+      config/config.yaml:
+        data_validation:
+          root_dir: artifacts/data_validation
+          raw_data_dir: artifacts/data_ingestion/raw_data
+          images_subfolder: Images
+          labels_subfolder: Labels
+          report_file: artifacts/data_validation/report.json
+          manifest_file: artifacts/data_validation/manifest.json
+    outs:
+    - path: artifacts/data_validation/manifest.json
+      hash: md5
+      md5: ca2fa46e303d6e4e87c628ccd8615406
+      size: 97110
+    - path: artifacts/data_validation/report.json
+      hash: md5
+      md5: b3bd507be48036f01749495ddc363acf
+      size: 212

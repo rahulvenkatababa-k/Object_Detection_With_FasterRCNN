@@ -5,3 +5,11 @@ from pathlib import Path
 class DataIngestionArtifact:
     raw_data_dir: Path
     num_images: int
+
+@dataclass(frozen=True)
+class DataValidationArtifact:
+    report_file: Path
+    manifest_file: Path
+    num_valid: int
+    num_invalid: int
+    
