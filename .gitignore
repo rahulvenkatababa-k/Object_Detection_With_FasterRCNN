@@ -222,8 +222,15 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# Artifacts
-artifacts/*
+# DVC outputs: stored in the DVC cache, never in git
+/artifacts/data_ingestion/raw_data
+/artifacts/data_validation/manifest.json
+/artifacts/data_split/train.json
+/artifacts/data_split/val.json
+/artifacts/data_split/test.json
+/artifacts/model_training/best_model.pt
+/artifacts/model_training/last_checkpoint.pt
+*.tmp
 
 #Tensorboard logs
 tensorboard_logs/*
