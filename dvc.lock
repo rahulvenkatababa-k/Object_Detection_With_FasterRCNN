@@ -10,8 +10,8 @@ stages:
       size: 3107
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c874f892131bf84a1426171475ae0c63
-      size: 11559
+      md5: 0d5de127abe2bbcb092fe60c76f116d2
+      size: 16686
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
       hash: md5
@@ -48,8 +48,8 @@ stages:
       size: 6877
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c874f892131bf84a1426171475ae0c63
-      size: 11559
+      md5: 0d5de127abe2bbcb092fe60c76f116d2
+      size: 16686
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_02_data_validation.py
       hash: md5
@@ -57,8 +57,8 @@ stages:
       size: 1071
     - path: src/object_detection_with_fasterrcnn/utils/image_utils.py
       hash: md5
-      md5: 576163c239cfc58d59eb76a639a581ae
-      size: 879
+      md5: f37b615d8c0edcdaa8b64a50937b5bae
+      size: 1509
     - path: src/object_detection_with_fasterrcnn/utils/label_utils.py
       hash: md5
       md5: f886a598d40ba01d1c7fe065c1376f4f
@@ -95,12 +95,12 @@ stages:
       size: 97110
     - path: src/object_detection_with_fasterrcnn/components/data_split.py
       hash: md5
-      md5: 060ee1cfc36059582c68dcf9b1cf7d82
-      size: 3320
+      md5: a6ac48e690e629dc4e7232975eab0d82
+      size: 3303
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c874f892131bf84a1426171475ae0c63
-      size: 11559
+      md5: 0d5de127abe2bbcb092fe60c76f116d2
+      size: 16686
     - path: src/object_detection_with_fasterrcnn/pipeline/stage_03_data_split.py
       hash: md5
       md5: d98517bdd9add3ebd25357d74bc6d40a
@@ -144,3 +144,106 @@ stages:
       hash: md5
       md5: 1cb72255f774981950aaa2df82f2d97a
       size: 19255
+  model_training:
+    cmd: uv run python -m 
+      object_detection_with_fasterrcnn.pipeline.stage_04_model_training
+    deps:
+    - path: artifacts/data_ingestion/raw_data
+      hash: md5
+      md5: adfb9f01a07ced01f71d76b2cc3d7908.dir
+      size: 2442191
+      nfiles: 666
+    - path: artifacts/data_split/train.json
+      hash: md5
+      md5: e029a61b57e2814e52487a448b7c17e1
+      size: 58480
+    - path: artifacts/data_split/val.json
+      hash: md5
+      md5: 1cb72255f774981950aaa2df82f2d97a
+      size: 19255
+    - path: src/object_detection_with_fasterrcnn/components/dataset.py
+      hash: md5
+      md5: a81d7ce1b53b4b4b996fc7d1b4c6267c
+      size: 3565
+    - path: src/object_detection_with_fasterrcnn/components/model_factory.py
+      hash: md5
+      md5: 4dfaf324fb79b9d53ac192884e297852
+      size: 2557
+    - path: src/object_detection_with_fasterrcnn/components/model_trainer.py
+      hash: md5
+      md5: 2d7e23c3108f455fac1cb75d8ce2082f
+      size: 11532
+    - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
+      hash: md5
+      md5: 0d5de127abe2bbcb092fe60c76f116d2
+      size: 16686
+    - path: 
+        src/object_detection_with_fasterrcnn/pipeline/stage_04_model_training.py
+      hash: md5
+      md5: d17164fd434567ec5bbccfe4a1e5edfb
+      size: 1059
+    - path: src/object_detection_with_fasterrcnn/utils/image_utils.py
+      hash: md5
+      md5: f37b615d8c0edcdaa8b64a50937b5bae
+      size: 1509
+    - path: src/object_detection_with_fasterrcnn/utils/torch_utils.py
+      hash: md5
+      md5: e2459d3175df1f3b9b2b0610c8b3d722
+      size: 1968
+    - path: src/object_detection_with_fasterrcnn/utils/training_utils.py
+      hash: md5
+      md5: bddd88dd5778c7816a62da305e1b624e
+      size: 1447
+    - path: src/object_detection_with_fasterrcnn/utils/transforms.py
+      hash: md5
+      md5: 79e10ff403450f57eed9d9254c50aca2
+      size: 961
+    params:
+      params.yaml:
+        augmentation:
+          horizontal_flip_p: 0.5
+          brightness_contrast_p: 0.3
+          min_visibility: 0.3
+        model_training:
+          backbone: resnet50_fpn
+          pretrained: true
+          epochs: 20
+          batch_size: 2
+          learning_rate: 0.005
+          momentum: 0.9
+          weight_decay: 0.0005
+          warmup_epochs: 1
+          patience: 5
+          grad_clip_norm: 10.0
+          amp: true
+          num_workers: 0
+          device: auto
+          seed: 42
+          deterministic: false
+      config/config.yaml:
+        model_training:
+          root_dir: artifacts/model_training
+          train_file: artifacts/data_split/train.json
+          val_file: artifacts/data_split/val.json
+          raw_data_dir: artifacts/data_ingestion/raw_data
+          best_model_file: artifacts/model_training/best_model.pt
+          last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
+          metrics_file: artifacts/model_training/metrics.json
+          history_file: artifacts/model_training/history.json
+    outs:
+    - path: artifacts/model_training/best_model.pt
+      hash: md5
+      md5: 8b48954d1473c4ef4cb7fef61567f624
+      size: 165729727
+    - path: artifacts/model_training/history.json
+      hash: md5
+      md5: 92a925015cc6e35419a579d1806a1096
+      size: 4342
+    - path: artifacts/model_training/last_checkpoint.pt
+      hash: md5
+      md5: 950b2f15a3f03aa8964e11eac0e8cbc1
+      size: 330061928
+    - path: artifacts/model_training/metrics.json
+      hash: md5
+      md5: f39f5a60651bb03cabfd763251733644
+      size: 263

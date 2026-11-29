@@ -25,3 +25,14 @@ class DataSplitArtifact:
     num_train: int
     num_val: int
     num_test: int
+
+
+@dataclass(frozen=True)
+class ModelTrainingArtifact:
+    best_model_file: Path
+    last_checkpoint_file: Path
+    metrics_file: Path
+    history_file: Path
+    best_epoch: int
+    best_map: float
+    epochs_trained: int
