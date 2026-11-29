@@ -58,6 +58,7 @@ torchvision = { index = "pytorch-cu132" }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: heavy tests (model forward passes); skip with -m 'not slow'"]
 
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]

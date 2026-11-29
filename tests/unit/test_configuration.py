@@ -39,6 +39,10 @@ VALID_PARAMS = """data_split:
 data_validation:
   max_invalid_fraction: 0.05
   min_box_size: 1
+augmentation:
+  horizontal_flip_p: 0.5
+  brightness_contrast_p: 0.3
+  min_visibility: 0.3
 """
 
 
@@ -253,3 +257,25 @@ def test_invalid_split_config(make_manager, old: str, new: str, expected: str) -
     broken = build_config(split=SPLIT_BLOCK.replace(old, new))
     with pytest.raises(CustomException, match=expected):
         make_manager(broken).get_data_split_config()
+
+
+# ---------------- augmentation ----------------
+
+
+def test_augmentation_params_values(make_manager) -> None:
+    aug = make_manager().get_augmentation_params()
+    assert (aug.horizontal_flip_p, aug.brightness_contrast_p, aug.min_visibility) == (0.5, 0.3, 0.3)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("horizontal_flip_p: 0.5", "horizontal_flip_p: 1.5", "<= 1.0"),
+        ("brightness_contrast_p: 0.3", "brightness_contrast_p: -0.1", ">= 0.0"),
+        ("min_visibility: 0.3", "min_visibility: high", "finite number"),
+        ("  min_visibility: 0.3\n", "", "min_visibility"),
+    ],
+)
+def test_invalid_augmentation_params(make_manager, old: str, new: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(params_text=VALID_PARAMS.replace(old, new)).get_augmentation_params()
