@@ -34,3 +34,12 @@ model_training:
   last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
   metrics_file: artifacts/model_training/metrics.json
   history_file: artifacts/model_training/history.json
+
+model_evaluation:
+  root_dir: artifacts/model_evaluation
+  test_file: artifacts/data_split/test.json
+  raw_data_dir: artifacts/data_ingestion/raw_data
+  model_file: artifacts/model_training/best_model.pt
+  metrics_file: artifacts/model_evaluation/metrics.json
+  predictions_file: artifacts/model_evaluation/predictions.json
+  visualizations_dir: artifacts/model_evaluation/visualizations

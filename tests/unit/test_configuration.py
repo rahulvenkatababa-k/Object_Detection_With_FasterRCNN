@@ -59,6 +59,14 @@ model_training:
   device: auto
   seed: 7
   deterministic: false
+model_evaluation:
+  score_threshold: 0.5
+  iou_threshold: 0.5
+  min_map_50: 0.75
+  min_recall: 0.8
+  num_visualizations: 8
+  batch_size: 4
+  device: auto
 """
 
 TRAINING_BLOCK = """model_training:
@@ -72,14 +80,29 @@ TRAINING_BLOCK = """model_training:
   history_file: artifacts/model_training/history.json
 """
 
+EVALUATION_BLOCK = """model_evaluation:
+  root_dir: artifacts/model_evaluation
+  test_file: artifacts/data_split/test.json
+  raw_data_dir: artifacts/data_ingestion/raw_data
+  model_file: artifacts/model_training/best_model.pt
+  metrics_file: artifacts/model_evaluation/metrics.json
+  predictions_file: artifacts/model_evaluation/predictions.json
+  visualizations_dir: artifacts/model_evaluation/visualizations
+"""
+DEFAULT_BLOCKS = {
+    "ingestion": INGESTION_BLOCK,
+    "validation": VALIDATION_BLOCK,
+    "split": SPLIT_BLOCK,
+    "training": TRAINING_BLOCK,
+    "evaluation": EVALUATION_BLOCK,
+}
 
-def build_config(
-    ingestion: str = INGESTION_BLOCK,
-    validation: str = VALIDATION_BLOCK,
-    split: str = SPLIT_BLOCK,
-    training: str = TRAINING_BLOCK,
-) -> str:
-    return f"artifacts_root: artifacts\n{ingestion}{validation}{split}{training}"
+def build_config(**overrides: str) -> str:
+    unknown = set(overrides) - set(DEFAULT_BLOCKS)
+    if unknown:
+        raise ValueError(f"Unknown config block(s): {unknown}")
+    blocks = {**DEFAULT_BLOCKS, **overrides}
+    return "artifacts_root: artifacts\n" + "".join(blocks.values())
 
 
 VALID_CONFIG = build_config()  # must come after build_config is defined
@@ -364,3 +387,52 @@ def test_invalid_training_config(make_manager, old: str, new: str, expected: str
     broken = build_config(training=TRAINING_BLOCK.replace(old, new))
     with pytest.raises(CustomException, match=expected):
         make_manager(broken).get_model_training_config()
+
+
+# ---------------- model evaluation ----------------
+
+
+def test_model_evaluation_config_values(make_manager) -> None:
+    config = make_manager().get_model_evaluation_config()
+
+    assert config.root_dir.is_dir()
+    assert config.visualizations_dir.is_relative_to(config.root_dir)
+    assert not config.model_file.is_relative_to(config.root_dir)
+    assert (config.score_threshold, config.min_recall, config.num_visualizations) == (0.5, 0.8, 8)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("score_threshold: 0.5", "score_threshold: 1.5", "<= 1.0"),
+        ("iou_threshold: 0.5", "iou_threshold: 0", "must be > 0"),
+        ("min_recall: 0.8", "min_recall: -0.1", ">= 0.0"),
+        ("num_visualizations: 8", "num_visualizations: -1", ">= 0"),
+        ("batch_size: 4", "batch_size: 0", ">= 1"),
+    ],
+)
+def test_invalid_evaluation_params(make_manager, old: str, new: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(params_text=VALID_PARAMS.replace(old, new)).get_model_evaluation_config()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            "model_file: artifacts/model_training/best_model.pt",
+            "model_file: artifacts/model_evaluation/best_model.pt",
+            "must not be inside",
+        ),
+        ("predictions_file: artifacts/model_evaluation/", "predictions_file: artifacts/model_training/", "outside"),
+        (
+            "metrics_file: artifacts/model_evaluation/metrics.json",
+            "metrics_file: artifacts/model_evaluation/predictions.json",
+            "must all be different",
+        ),
+    ],
+)
+def test_invalid_evaluation_config(make_manager, old: str, new: str, expected: str) -> None:
+    broken = build_config(evaluation=EVALUATION_BLOCK.replace(old, new))
+    with pytest.raises(CustomException, match=expected):
+        make_manager(broken).get_model_evaluation_config()

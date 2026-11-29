@@ -15,6 +15,7 @@ from object_detection_with_fasterrcnn.entity.config_entity import (
     DataIngestionConfig,
     DataSplitConfig,
     DataValidationConfig,
+    ModelEvaluationConfig,
     ModelTrainingConfig,
 )
 from object_detection_with_fasterrcnn.logger.logger import get_logger
@@ -340,4 +341,48 @@ class ConfigurationManager:
             seed=self._require_int(params, "seed", name, min_value=0),
             deterministic=self._require_bool(params, "deterministic", name),
             augmentation=self.get_augmentation_params(),
+        )
+
+    def get_model_evaluation_config(self) -> ModelEvaluationConfig:
+        name = "model_evaluation"
+        section = self._get_section(self.config, name)
+        params = self._get_section(self.params, name)
+
+        root_dir = self._require_artifact_path(section, "root_dir", name)
+
+        test_file = self._require_artifact_path(section, "test_file", name)
+        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)
+        model_file = self._require_artifact_path(section, "model_file", name)
+        for input_path in (test_file, raw_data_dir, model_file):
+            if input_path.is_relative_to(root_dir):
+                self._fail(f"'{name}' input {input_path} must not be inside its own folder {root_dir}")
+
+        metrics_file = self._require_artifact_path(section, "metrics_file", name, inside=root_dir)
+        predictions_file = self._require_artifact_path(section, "predictions_file", name, inside=root_dir)
+        visualizations_dir = self._require_artifact_path(section, "visualizations_dir", name, inside=root_dir)
+        outputs = [metrics_file, predictions_file, visualizations_dir]
+        if len(set(outputs)) != len(outputs):
+            self._fail(f"'{name}' output paths must all be different: {[str(p) for p in outputs]}")
+
+        iou_threshold = self._require_number(params, "iou_threshold", name, min_value=0.0, max_value=1.0)
+        if iou_threshold <= 0:
+            self._fail(f"'{name}.iou_threshold' must be > 0, got {iou_threshold}")
+
+        create_directories([root_dir])
+
+        return ModelEvaluationConfig(
+            root_dir=root_dir,
+            test_file=test_file,
+            raw_data_dir=raw_data_dir,
+            model_file=model_file,
+            metrics_file=metrics_file,
+            predictions_file=predictions_file,
+            visualizations_dir=visualizations_dir,
+            score_threshold=self._require_number(params, "score_threshold", name, min_value=0.0, max_value=1.0),
+            iou_threshold=iou_threshold,
+            min_map_50=self._require_number(params, "min_map_50", name, min_value=0.0, max_value=1.0),
+            min_recall=self._require_number(params, "min_recall", name, min_value=0.0, max_value=1.0),
+            num_visualizations=self._require_int(params, "num_visualizations", name, min_value=0),
+            batch_size=self._require_int(params, "batch_size", name, min_value=1),
+            device=self._require_choice(params, "device", name, DEVICE_CHOICES),
         )
