@@ -43,6 +43,33 @@ augmentation:
   horizontal_flip_p: 0.5
   brightness_contrast_p: 0.3
   min_visibility: 0.3
+model_training:
+  backbone: resnet50_fpn
+  pretrained: true
+  epochs: 20
+  batch_size: 2
+  learning_rate: 0.005
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 1
+  patience: 5
+  grad_clip_norm: 10.0
+  amp: true
+  num_workers: 0
+  device: auto
+  seed: 7
+  deterministic: false
+"""
+
+TRAINING_BLOCK = """model_training:
+  root_dir: artifacts/model_training
+  train_file: artifacts/data_split/train.json
+  val_file: artifacts/data_split/val.json
+  raw_data_dir: artifacts/data_ingestion/raw_data
+  best_model_file: artifacts/model_training/best_model.pt
+  last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
+  metrics_file: artifacts/model_training/metrics.json
+  history_file: artifacts/model_training/history.json
 """
 
 
@@ -50,8 +77,9 @@ def build_config(
     ingestion: str = INGESTION_BLOCK,
     validation: str = VALIDATION_BLOCK,
     split: str = SPLIT_BLOCK,
+    training: str = TRAINING_BLOCK,
 ) -> str:
-    return f"artifacts_root: artifacts\n{ingestion}{validation}{split}"
+    return f"artifacts_root: artifacts\n{ingestion}{validation}{split}{training}"
 
 
 VALID_CONFIG = build_config()  # must come after build_config is defined
@@ -279,3 +307,60 @@ def test_augmentation_params_values(make_manager) -> None:
 def test_invalid_augmentation_params(make_manager, old: str, new: str, expected: str) -> None:
     with pytest.raises(CustomException, match=expected):
         make_manager(params_text=VALID_PARAMS.replace(old, new)).get_augmentation_params()
+
+
+# ---------------- model training ----------------
+
+
+def test_model_training_config_values(make_manager) -> None:
+    config = make_manager().get_model_training_config()
+
+    assert config.root_dir.is_dir()
+    for path in (config.best_model_file, config.last_checkpoint_file, config.metrics_file, config.history_file):
+        assert path.is_relative_to(config.root_dir)
+    assert isinstance(config.epochs, int) and config.epochs == 20
+    assert isinstance(config.learning_rate, float)
+    assert config.pretrained is True and config.amp is True and config.deterministic is False
+    assert (config.backbone, config.device, config.seed) == ("resnet50_fpn", "auto", 7)
+    assert config.augmentation.horizontal_flip_p == 0.5  # nested params come along
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("epochs: 20", "epochs: 0", ">= 1"),
+        ("batch_size: 2", "batch_size: 2.5", "must be an integer"),
+        ("learning_rate: 0.005", "learning_rate: 0", "must be > 0"),
+        ("momentum: 0.9", "momentum: 1.5", "<= 1.0"),
+        ("warmup_epochs: 1", "warmup_epochs: 20", "warmup_epochs"),
+        ("amp: true", "amp: 1", "true or false"),
+        ("backbone: resnet50_fpn", "backbone: resnet18", "must be one of"),
+        ("device: auto", "device: gpu", "must be one of"),
+        ("  patience: 5\n", "", "patience"),
+    ],
+)
+def test_invalid_training_params(make_manager, old: str, new: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(params_text=VALID_PARAMS.replace(old, new)).get_model_training_config()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        (
+            "train_file: artifacts/data_split/train.json",
+            "train_file: artifacts/model_training/train.json",
+            "must not be inside",
+        ),
+        ("best_model_file: artifacts/model_training/", "best_model_file: artifacts/data_split/", "outside"),
+        (
+            "metrics_file: artifacts/model_training/metrics.json",
+            "metrics_file: artifacts/model_training/history.json",
+            "must all be different",
+        ),
+    ],
+)
+def test_invalid_training_config(make_manager, old: str, new: str, expected: str) -> None:
+    broken = build_config(training=TRAINING_BLOCK.replace(old, new))
+    with pytest.raises(CustomException, match=expected):
+        make_manager(broken).get_model_training_config()

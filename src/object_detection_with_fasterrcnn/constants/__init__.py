@@ -11,3 +11,6 @@ IMAGE_EXTENSIONS: frozenset[str] = frozenset({".jpg", ".jpeg", ".png"})
 BACKGROUND_LABEL: int = 0
 GUN_LABEL: int = 1
 NUM_CLASSES: int = 2  # background + gun
+
+SUPPORTED_BACKBONES: tuple[str, ...] = ("resnet50_fpn", "mobilenet_v3_large_fpn")
+DEVICE_CHOICES: tuple[str, ...] = ("auto", "cpu", "cuda")

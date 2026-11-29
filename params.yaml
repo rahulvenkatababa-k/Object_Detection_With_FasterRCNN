@@ -9,3 +9,19 @@ augmentation:
   horizontal_flip_p: 0.5
   brightness_contrast_p: 0.3
   min_visibility: 0.3   # drop a box if less than 30% of it survives augmentation
+model_training:
+  backbone: resnet50_fpn        # or mobilenet_v3_large_fpn (faster on CPU, less accurate)
+  pretrained: true
+  epochs: 20
+  batch_size: 2                 # fits 8 GB VRAM with AMP
+  learning_rate: 0.005
+  momentum: 0.9
+  weight_decay: 0.0005
+  warmup_epochs: 1
+  patience: 5                   # stop after 5 epochs without val mAP improvement
+  grad_clip_norm: 10.0          # 0 disables clipping
+  amp: true
+  num_workers: 0                # Windows: start at 0, raise once stable
+  device: auto
+  seed: 42
+  deterministic: false
