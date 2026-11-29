@@ -230,6 +230,8 @@ __marimo__/
 /artifacts/data_split/test.json
 /artifacts/model_training/best_model.pt
 /artifacts/model_training/last_checkpoint.pt
+/artifacts/model_evaluation/predictions.json
+/artifacts/model_evaluation/visualizations
 *.tmp
 
 #Tensorboard logs
