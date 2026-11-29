@@ -1,0 +1,10 @@
+{
+  "total_samples": 333,
+  "valid_samples": 332,
+  "invalid_samples": 1,
+  "invalid_fraction": 0.003003,
+  "max_invalid_fraction": 0.05,
+  "total_boxes": 426,
+  "negative_samples": 0,
+  "passed": true
+}
