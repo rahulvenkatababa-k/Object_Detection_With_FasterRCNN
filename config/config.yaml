@@ -24,3 +24,13 @@ data_split:
   val_file: artifacts/data_split/val.json
   test_file: artifacts/data_split/test.json
   report_file: artifacts/data_split/report.json
+
+model_training:
+  root_dir: artifacts/model_training
+  train_file: artifacts/data_split/train.json
+  val_file: artifacts/data_split/val.json
+  raw_data_dir: artifacts/data_ingestion/raw_data
+  best_model_file: artifacts/model_training/best_model.pt
+  last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
+  metrics_file: artifacts/model_training/metrics.json
+  history_file: artifacts/model_training/history.json
