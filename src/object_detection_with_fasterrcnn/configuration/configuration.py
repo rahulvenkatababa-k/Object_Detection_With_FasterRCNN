@@ -2,13 +2,20 @@ import math
 from pathlib import Path
 from typing import Any, NoReturn
 
-from object_detection_with_fasterrcnn.constants import CONFIG_FILE_PATH, PARAMS_FILE_PATH, ROOT_DIR
+from object_detection_with_fasterrcnn.constants import (
+    CONFIG_FILE_PATH,
+    DEVICE_CHOICES,
+    PARAMS_FILE_PATH,
+    ROOT_DIR,
+    SUPPORTED_BACKBONES,
+)
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.entity.config_entity import (
     AugmentationParams,
     DataIngestionConfig,
     DataSplitConfig,
     DataValidationConfig,
+    ModelTrainingConfig,
 )
 from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.utils.common import create_directories, read_yaml
@@ -130,6 +137,22 @@ class ConfigurationManager:
         if inside is not None and not path.is_relative_to(inside):
             self._fail(f"'{section}.{key}' resolves to {path}, which is outside {inside}", stacklevel=stacklevel)
         return path
+
+    @classmethod
+    def _require_bool(cls, mapping: dict[str, Any], key: str, section: str, stacklevel: int = 2) -> bool:
+        value = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        if not isinstance(value, bool):
+            cls._fail(f"'{section}.{key}' must be true or false, got {value!r}", stacklevel=stacklevel)
+        return value
+
+    @classmethod
+    def _require_choice(
+        cls, mapping: dict[str, Any], key: str, section: str, choices: tuple[str, ...], stacklevel: int = 2
+    ) -> str:
+        value = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        if value not in choices:
+            cls._fail(f"'{section}.{key}' must be one of {list(choices)}, got {value!r}", stacklevel=stacklevel)
+        return value
 
     # ================= one getter per stage =================
 
@@ -255,4 +278,66 @@ class ConfigurationManager:
                 params, "brightness_contrast_p", name, min_value=0.0, max_value=1.0
             ),
             min_visibility=self._require_number(params, "min_visibility", name, min_value=0.0, max_value=1.0),
+        )
+
+    def get_model_training_config(self) -> ModelTrainingConfig:
+        name = "model_training"
+        section = self._get_section(self.config, name)
+        params = self._get_section(self.params, name)
+
+        root_dir = self._require_artifact_path(section, "root_dir", name)
+
+        # inputs: produced by earlier stages, must not live in this stage's folder
+        train_file = self._require_artifact_path(section, "train_file", name)
+        val_file = self._require_artifact_path(section, "val_file", name)
+        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)
+        for input_path in (train_file, val_file, raw_data_dir):
+            if input_path.is_relative_to(root_dir):
+                self._fail(f"'{name}' input {input_path} must not be inside its own folder {root_dir}")
+
+        # outputs: inside this stage's folder, all distinct
+        best_model_file = self._require_artifact_path(section, "best_model_file", name, inside=root_dir)
+        last_checkpoint_file = self._require_artifact_path(section, "last_checkpoint_file", name, inside=root_dir)
+        metrics_file = self._require_artifact_path(section, "metrics_file", name, inside=root_dir)
+        history_file = self._require_artifact_path(section, "history_file", name, inside=root_dir)
+        outputs = [best_model_file, last_checkpoint_file, metrics_file, history_file]
+        if len(set(outputs)) != len(outputs):
+            self._fail(f"'{name}' output files must all be different: {[str(p) for p in outputs]}")
+
+        epochs = self._require_int(params, "epochs", name, min_value=1)
+        warmup_epochs = self._require_int(params, "warmup_epochs", name, min_value=0)
+        if warmup_epochs >= epochs:
+            self._fail(f"'{name}.warmup_epochs' ({warmup_epochs}) must be less than '{name}.epochs' ({epochs})")
+
+        learning_rate = self._require_number(params, "learning_rate", name, min_value=0.0)
+        if learning_rate <= 0:
+            self._fail(f"'{name}.learning_rate' must be > 0, got {learning_rate}")
+
+        create_directories([root_dir])
+
+        return ModelTrainingConfig(
+            root_dir=root_dir,
+            train_file=train_file,
+            val_file=val_file,
+            raw_data_dir=raw_data_dir,
+            best_model_file=best_model_file,
+            last_checkpoint_file=last_checkpoint_file,
+            metrics_file=metrics_file,
+            history_file=history_file,
+            backbone=self._require_choice(params, "backbone", name, SUPPORTED_BACKBONES),
+            pretrained=self._require_bool(params, "pretrained", name),
+            epochs=epochs,
+            batch_size=self._require_int(params, "batch_size", name, min_value=1),
+            learning_rate=learning_rate,
+            momentum=self._require_number(params, "momentum", name, min_value=0.0, max_value=1.0),
+            weight_decay=self._require_number(params, "weight_decay", name, min_value=0.0),
+            warmup_epochs=warmup_epochs,
+            patience=self._require_int(params, "patience", name, min_value=1),
+            grad_clip_norm=self._require_number(params, "grad_clip_norm", name, min_value=0.0),
+            amp=self._require_bool(params, "amp", name),
+            num_workers=self._require_int(params, "num_workers", name, min_value=0),
+            device=self._require_choice(params, "device", name, DEVICE_CHOICES),
+            seed=self._require_int(params, "seed", name, min_value=0),
+            deterministic=self._require_bool(params, "deterministic", name),
+            augmentation=self.get_augmentation_params(),
         )
