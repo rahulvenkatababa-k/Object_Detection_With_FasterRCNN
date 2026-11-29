@@ -49,3 +49,34 @@ stages:
     metrics:
       - artifacts/data_split/report.json:
           cache: false
+  model_training:
+    cmd: uv run python -m object_detection_with_fasterrcnn.pipeline.stage_04_model_training
+    deps:
+      - artifacts/data_split/train.json
+      - artifacts/data_split/val.json
+      - artifacts/data_ingestion/raw_data
+      - src/object_detection_with_fasterrcnn/pipeline/stage_04_model_training.py
+      - src/object_detection_with_fasterrcnn/components/model_trainer.py
+      - src/object_detection_with_fasterrcnn/components/model_factory.py
+      - src/object_detection_with_fasterrcnn/components/dataset.py
+      - src/object_detection_with_fasterrcnn/utils/transforms.py
+      - src/object_detection_with_fasterrcnn/utils/torch_utils.py
+      - src/object_detection_with_fasterrcnn/utils/training_utils.py
+      - src/object_detection_with_fasterrcnn/utils/image_utils.py
+      - src/object_detection_with_fasterrcnn/configuration/configuration.py
+    params:
+      - model_training
+      - augmentation
+      - config/config.yaml:
+          - model_training
+    outs:
+      - artifacts/model_training/best_model.pt
+      - artifacts/model_training/last_checkpoint.pt
+    metrics:
+      - artifacts/model_training/metrics.json:
+          cache: false
+    plots:
+      - artifacts/model_training/history.json:
+          cache: false
+          x: epoch
+          y: map
