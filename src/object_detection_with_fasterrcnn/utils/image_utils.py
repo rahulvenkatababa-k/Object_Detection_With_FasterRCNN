@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import numpy as np
+import torch
 from PIL import Image
 
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
@@ -21,3 +23,14 @@ def read_image_size(path: Path) -> tuple[int, int]:
     if width <= 0 or height <= 0:
         raise CustomException(f"Image '{path.name}' has invalid size {width}x{height}")
     return width, height
+
+
+def image_to_tensor(image: np.ndarray) -> torch.Tensor:
+    """uint8 HxWx3 RGB array -> float32 3xHxW tensor in [0, 1].
+
+    No resizing or normalization: torchvision detection models do both internally.
+    """
+    if image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3:
+        raise CustomException(f"Expected a uint8 HxWx3 image, got dtype={image.dtype}, shape={image.shape}")
+    # ascontiguousarray: flipped arrays have negative strides, which torch.from_numpy rejects
+    return torch.from_numpy(np.ascontiguousarray(image)).permute(2, 0, 1).float().div_(255.0)
