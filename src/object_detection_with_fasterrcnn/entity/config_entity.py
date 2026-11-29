@@ -73,3 +73,21 @@ class ModelTrainingConfig:
     seed: int
     deterministic: bool
     augmentation: AugmentationParams
+
+
+@dataclass(frozen=True)
+class ModelEvaluationConfig:
+    root_dir: Path
+    test_file: Path
+    raw_data_dir: Path
+    model_file: Path
+    metrics_file: Path
+    predictions_file: Path
+    visualizations_dir: Path
+    score_threshold: float
+    iou_threshold: float
+    min_map_50: float
+    min_recall: float
+    num_visualizations: int
+    batch_size: int
+    device: str

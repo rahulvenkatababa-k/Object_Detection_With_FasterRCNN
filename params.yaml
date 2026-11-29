@@ -25,3 +25,11 @@ model_training:
   device: auto
   seed: 42
   deterministic: false
+model_evaluation:
+  score_threshold: 0.5      # API reports detections at or above this confidence
+  iou_threshold: 0.5        # a prediction counts as correct if IoU with a ground-truth box >= this
+  min_map_50: 0.75          # quality gate
+  min_recall: 0.80          # quality gate: missing guns is the costly error
+  num_visualizations: 8
+  batch_size: 4
+  device: auto
