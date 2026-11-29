@@ -1,6 +1,9 @@
+import numpy as np
 import pytest
+import torch
 
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
+from object_detection_with_fasterrcnn.utils.image_utils import image_to_tensor
 from object_detection_with_fasterrcnn.utils.label_utils import check_box, parse_label_text
 
 
@@ -53,3 +56,26 @@ def test_check_box_valid() -> None:
 def test_check_box_problems(box, expected: str) -> None:
     problems = check_box(box, width=100, height=100, min_size=1)
     assert any(__import__("re").search(expected, p) for p in problems), problems
+
+
+def test_image_to_tensor_shape_dtype_range() -> None:
+    image = np.full((100, 200, 3), 255, dtype=np.uint8)
+    image[0, 0] = 0
+
+    tensor = image_to_tensor(image)
+
+    assert tensor.shape == (3, 100, 200)
+    assert tensor.dtype == torch.float32
+    assert tensor.min().item() == 0.0 and tensor.max().item() == 1.0
+
+
+def test_image_to_tensor_accepts_flipped_array() -> None:
+    image = np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3)[:, ::-1]  # negative strides
+
+    expected = torch.from_numpy(image.copy()).permute(2, 0, 1).float() / 255
+    assert torch.equal(image_to_tensor(image), expected)
+
+
+def test_image_to_tensor_rejects_wrong_input() -> None:
+    with pytest.raises(CustomException, match="uint8 HxWx3"):
+        image_to_tensor(np.zeros((10, 10), dtype=np.uint8))

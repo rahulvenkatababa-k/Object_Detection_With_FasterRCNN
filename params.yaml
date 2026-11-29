@@ -5,3 +5,7 @@ data_split:
   test_split_ratio : 0.2
   val_split_ratio: 0.2
   seed: 42
+augmentation:
+  horizontal_flip_p: 0.5
+  brightness_contrast_p: 0.3
+  min_visibility: 0.3   # drop a box if less than 30% of it survives augmentation

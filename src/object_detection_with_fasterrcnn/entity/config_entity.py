@@ -34,3 +34,10 @@ class DataSplitConfig:
     test_split_ratio: float
     val_split_ratio: float
     seed: int
+
+
+@dataclass(frozen=True)
+class AugmentationParams:
+    horizontal_flip_p: float
+    brightness_contrast_p: float
+    min_visibility: float

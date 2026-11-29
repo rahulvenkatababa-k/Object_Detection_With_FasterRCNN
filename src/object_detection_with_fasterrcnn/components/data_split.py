@@ -68,8 +68,7 @@ class DataSplit:
         write_json(self.config.report_file, report)
 
         logger.info(
-            f"Data split completed: train={len(train)}, val={len(val)},"
-            f" test={len(test)} (seed={self.config.seed})"
+            f"Data split completed: train={len(train)}, val={len(val)}, test={len(test)} (seed={self.config.seed})"
         )
         return DataSplitArtifact(
             train_file=self.config.train_file,
