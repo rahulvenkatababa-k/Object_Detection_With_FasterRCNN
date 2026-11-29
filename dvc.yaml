@@ -28,3 +28,24 @@ stages:
     metrics:
       - artifacts/data_validation/report.json:
           cache: false
+        
+  data_split:
+    cmd: uv run python -m object_detection_with_fasterrcnn.pipeline.stage_03_data_split
+    deps:
+      - artifacts/data_validation/manifest.json
+      - src/object_detection_with_fasterrcnn/pipeline/stage_03_data_split.py
+      - src/object_detection_with_fasterrcnn/components/data_split.py
+      - src/object_detection_with_fasterrcnn/utils/split_utils.py
+      - src/object_detection_with_fasterrcnn/utils/common.py
+      - src/object_detection_with_fasterrcnn/configuration/configuration.py
+    params:
+      - data_split
+      - config/config.yaml:
+          - data_split
+    outs:
+      - artifacts/data_split/train.json
+      - artifacts/data_split/val.json
+      - artifacts/data_split/test.json
+    metrics:
+      - artifacts/data_split/report.json:
+          cache: false

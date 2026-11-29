@@ -56,12 +56,7 @@ class CustomException(Exception):
         return code.co_filename, chosen.tb_lineno, code.co_name
 
     def __str__(self) -> str:
-        cause = (
-            f"{type(self.error_detail).__name__}: {self.error_detail}"
-            if self.error_detail is not None
-            else "None"
-        )
+        cause = f"{type(self.error_detail).__name__}: {self.error_detail}" if self.error_detail is not None else "None"
         return (
-            f"{self.message} | Cause: {cause} | "
-            f"Location: {self.file_name}:{self.line_number} in {self.function_name}()"
+            f"{self.message} | Cause: {cause} | Location: {self.file_name}:{self.line_number} in {self.function_name}()"
         )

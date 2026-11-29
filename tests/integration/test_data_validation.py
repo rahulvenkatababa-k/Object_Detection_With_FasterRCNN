@@ -31,8 +31,13 @@ def _config(tmp_path: Path, **overrides) -> DataValidationConfig:
     return replace(config, **overrides)
 
 
-def _add(config: DataValidationConfig, stem: str, label: str | None = GOOD_LABEL,
-         image: bool = True, size: tuple[int, int] = (200, 100)) -> None:
+def _add(
+    config: DataValidationConfig,
+    stem: str,
+    label: str | None = GOOD_LABEL,
+    image: bool = True,
+    size: tuple[int, int] = (200, 100),
+) -> None:
     if image:
         Image.new("RGB", size).save(config.raw_data_dir / "Images" / f"{stem}.jpg")
     if label is not None:

@@ -37,8 +37,8 @@ def test_setup_creates_file_and_writes_message(tmp_path: Path) -> None:
 
     content = log_file.read_text(encoding="utf-8")
     assert "hello from test" in content
-    assert "tests.example" in content       # logger name
-    assert "test_logger.py:" in content     # filename:lineno
+    assert "tests.example" in content  # logger name
+    assert "test_logger.py:" in content  # filename:lineno
 
 
 def test_setup_twice_does_not_duplicate(tmp_path: Path) -> None:

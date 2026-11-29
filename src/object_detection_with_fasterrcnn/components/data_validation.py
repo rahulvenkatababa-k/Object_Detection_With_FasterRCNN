@@ -1,4 +1,3 @@
-import json
 from collections import defaultdict
 from pathlib import Path
 from typing import Any, NoReturn
@@ -8,6 +7,7 @@ from object_detection_with_fasterrcnn.custom_exception.custom_exception import C
 from object_detection_with_fasterrcnn.entity.artifact_entity import DataValidationArtifact
 from object_detection_with_fasterrcnn.entity.config_entity import DataValidationConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.utils.common import write_json
 from object_detection_with_fasterrcnn.utils.image_utils import read_image_size
 from object_detection_with_fasterrcnn.utils.label_utils import check_box, parse_label_text
 
@@ -98,16 +98,6 @@ class DataValidation:
             "boxes": [list(box) for box in boxes],
         }, None
 
-    @staticmethod
-    def _write_json(path: Path, payload: dict[str, Any]) -> None:
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-        except OSError as e:
-            message = f"Failed to write {path}: {e}"
-            logger.error(message)
-            raise CustomException(message, e) from e
-
     def initiate_data_validation(self) -> DataValidationArtifact:
         self._check_inputs()
         pairs, rejected = self._pair_files()
@@ -137,8 +127,8 @@ class DataValidation:
         }
 
         # written even on failure: the files are what you inspect to debug
-        self._write_json(self.config.manifest_file, {"samples": accepted, "rejected": rejected})
-        self._write_json(self.config.report_file, report)
+        write_json(self.config.manifest_file, {"samples": accepted, "rejected": rejected})
+        write_json(self.config.report_file, report)
 
         for item in rejected[:MAX_LOGGED_REJECTIONS]:
             logger.warning(f"Rejected '{item['stem']}': {item['reason']}")

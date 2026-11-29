@@ -35,8 +35,15 @@ dev = [
     "ipykernel>=7.4.0",
     "ipywidgets>=8.1.9",
     "pytest>=9.2.0",
+    "ruff>=0.17.6",
 ]
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src"]                 # so your package is recognised as first-party when sorting imports
 
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
 [tool.uv]
 default-groups = ["dev", "train"]   # plain `uv sync` installs everything on your laptop
 
