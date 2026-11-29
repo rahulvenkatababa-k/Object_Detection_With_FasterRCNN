@@ -51,14 +51,11 @@ class DataIngestion:
 
     def _count_images(self) -> int:
         images_dir = self.config.raw_data_dir / self.config.images_subfolder
-        return sum(
-            1 for path in images_dir.rglob("*")
-            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS
-        )
+        return sum(1 for path in images_dir.rglob("*") if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS)
 
     def initiate_data_ingestion(self) -> DataIngestionArtifact:
         source = self._download_data()
-        self._validate_source(source)   
+        self._validate_source(source)
         self._copy_to_artifacts(source)
 
         num_images = self._count_images()

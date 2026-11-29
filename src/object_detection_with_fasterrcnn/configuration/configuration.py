@@ -4,7 +4,11 @@ from typing import Any, NoReturn
 
 from object_detection_with_fasterrcnn.constants import CONFIG_FILE_PATH, PARAMS_FILE_PATH, ROOT_DIR
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
-from object_detection_with_fasterrcnn.entity.config_entity import DataIngestionConfig, DataValidationConfig
+from object_detection_with_fasterrcnn.entity.config_entity import (
+    DataIngestionConfig,
+    DataSplitConfig,
+    DataValidationConfig,
+)
 from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.utils.common import create_directories, read_yaml
 
@@ -63,6 +67,25 @@ class ConfigurationManager:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
             cls._fail(f"'{section}.{key}' must be a finite number, got {value!r}", stacklevel=stacklevel)
         value = float(value)
+        if min_value is not None and value < min_value:
+            cls._fail(f"'{section}.{key}' must be >= {min_value}, got {value}", stacklevel=stacklevel)
+        if max_value is not None and value > max_value:
+            cls._fail(f"'{section}.{key}' must be <= {max_value}, got {value}", stacklevel=stacklevel)
+        return value
+
+    @classmethod
+    def _require_int(
+        cls,
+        mapping: dict[str, Any],
+        key: str,
+        section: str,
+        min_value: int | None = None,
+        max_value: int | None = None,
+        stacklevel: int = 2,
+    ) -> int:
+        value = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        if isinstance(value, bool) or not isinstance(value, int):
+            cls._fail(f"'{section}.{key}' must be an integer, got {value!r}", stacklevel=stacklevel)
         if min_value is not None and value < min_value:
             cls._fail(f"'{section}.{key}' must be >= {min_value}, got {value}", stacklevel=stacklevel)
         if max_value is not None and value > max_value:
@@ -129,8 +152,7 @@ class ConfigurationManager:
         images_subfolder = self._require_folder_name(section, "images_subfolder", name)
         if images_subfolder not in subfolders:
             self._fail(
-                f"'{name}.images_subfolder' must be one of required_subfolders {subfolders}, "
-                f"got '{images_subfolder}'"
+                f"'{name}.images_subfolder' must be one of required_subfolders {subfolders}, got '{images_subfolder}'"
             )
 
         create_directories([root_dir])  # only the stage folder; outputs are the component's job
@@ -149,12 +171,18 @@ class ConfigurationManager:
         params = self._get_section(self.params, name)
 
         root_dir = self._require_artifact_path(section, "root_dir", name)
-        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)  # input: existence checked at run time
+        raw_data_dir = self._require_artifact_path(
+            section, "raw_data_dir", name
+        )  
+        # input: existence checked at run time
 
         images_subfolder = self._require_folder_name(section, "images_subfolder", name)
         labels_subfolder = self._require_folder_name(section, "labels_subfolder", name)
         if images_subfolder == labels_subfolder:
-            self._fail(f"'{name}.images_subfolder' and '{name}.labels_subfolder' must be different, both are '{images_subfolder}'")
+            self._fail(
+                f"'{name}.images_subfolder' and '{name}.labels_subfolder'"
+                f" must be different, both are '{images_subfolder}'"
+            )
 
         # outputs must live in this stage's own folder (DVC forbids overlapping outputs)
         report_file = self._require_artifact_path(section, "report_file", name, inside=root_dir)
@@ -176,4 +204,45 @@ class ConfigurationManager:
             manifest_file=manifest_file,
             max_invalid_fraction=max_invalid_fraction,
             min_box_size=min_box_size,
+        )
+
+    def get_data_split_config(self) -> DataSplitConfig:
+        name = "data_split"
+        section = self._get_section(self.config, name)
+        params = self._get_section(self.params, name)
+
+        root_dir = self._require_artifact_path(section, "root_dir", name)
+        manifest_file = self._require_artifact_path(section, "manifest_file", name)
+        if manifest_file.is_relative_to(root_dir):
+            self._fail(f"'{name}.manifest_file' is this stage's input and must not be inside its own folder {root_dir}")
+
+        train_file = self._require_artifact_path(section, "train_file", name, inside=root_dir)
+        val_file = self._require_artifact_path(section, "val_file", name, inside=root_dir)
+        test_file = self._require_artifact_path(section, "test_file", name, inside=root_dir)
+        report_file = self._require_artifact_path(section, "report_file", name, inside=root_dir)
+        outputs = [train_file, val_file, test_file, report_file]
+        if len(set(outputs)) != len(outputs):
+            self._fail(f"'{name}' output files must all be different: {[str(p) for p in outputs]}")
+
+        test_ratio = self._require_number(params, "test_split_ratio", name, min_value=0.0, max_value=1.0)
+        val_ratio = self._require_number(params, "val_split_ratio", name, min_value=0.0, max_value=1.0)
+        if test_ratio + val_ratio >= 1.0:
+            self._fail(
+                f"'{name}.test_split_ratio' + '{name}.val_split_ratio' must sum to less than 1 "
+                f"so train gets samples, got {test_ratio + val_ratio}"
+            )
+        seed = self._require_int(params, "seed", name, min_value=0)
+
+        create_directories([root_dir])
+
+        return DataSplitConfig(
+            root_dir=root_dir,
+            manifest_file=manifest_file,
+            train_file=train_file,
+            val_file=val_file,
+            test_file=test_file,
+            report_file=report_file,
+            test_split_ratio=test_ratio,
+            val_split_ratio=val_ratio,
+            seed=seed,
         )

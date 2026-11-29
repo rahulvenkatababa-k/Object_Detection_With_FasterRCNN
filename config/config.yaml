@@ -17,3 +17,10 @@ data_validation:
   report_file: artifacts/data_validation/report.json
   manifest_file: artifacts/data_validation/manifest.json
   
+data_split:
+  root_dir: artifacts/data_split
+  manifest_file: artifacts/data_validation/manifest.json
+  train_file: artifacts/data_split/train.json
+  val_file: artifacts/data_split/val.json
+  test_file: artifacts/data_split/test.json
+  report_file: artifacts/data_split/report.json

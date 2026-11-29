@@ -23,7 +23,18 @@ VALIDATION_BLOCK = """data_validation:
   manifest_file: artifacts/data_validation/manifest.json
 """
 
+SPLIT_BLOCK = """data_split:
+  root_dir: artifacts/data_split
+  manifest_file: artifacts/data_validation/manifest.json
+  train_file: artifacts/data_split/train.json
+  val_file: artifacts/data_split/val.json
+  test_file: artifacts/data_split/test.json
+  report_file: artifacts/data_split/report.json
+"""
+
 VALID_PARAMS = """data_split:
+  test_split_ratio: 0.2
+  val_split_ratio: 0.2
   seed: 42
 data_validation:
   max_invalid_fraction: 0.05
@@ -31,26 +42,33 @@ data_validation:
 """
 
 
-def build_config(ingestion: str = INGESTION_BLOCK, validation: str = VALIDATION_BLOCK) -> str:
-    return f"artifacts_root: artifacts\n{ingestion}{validation}"
+def build_config(
+    ingestion: str = INGESTION_BLOCK,
+    validation: str = VALIDATION_BLOCK,
+    split: str = SPLIT_BLOCK,
+) -> str:
+    return f"artifacts_root: artifacts\n{ingestion}{validation}{split}"
 
 
-VALID_CONFIG = build_config()
+VALID_CONFIG = build_config()  # must come after build_config is defined
 
 
 @pytest.fixture
 def make_manager(tmp_path: Path):
     """Factory fixture: each test can pass its own (broken) config or params text."""
+
     def _make(config_text: str = VALID_CONFIG, params_text: str = VALID_PARAMS) -> ConfigurationManager:
         config_path = tmp_path / "config.yaml"
         params_path = tmp_path / "params.yaml"
         config_path.write_text(config_text, encoding="utf-8")
         params_path.write_text(params_text, encoding="utf-8")
         return ConfigurationManager(config_path=config_path, params_path=params_path, root_dir=tmp_path)
+
     return _make
 
 
 # ---------------- manager ----------------
+
 
 def test_init_creates_artifacts_root(make_manager, tmp_path: Path) -> None:
     make_manager()
@@ -75,6 +93,7 @@ def test_error_points_to_getter_not_helper(make_manager) -> None:
 
 
 # ---------------- data ingestion ----------------
+
 
 def test_data_ingestion_config_values(make_manager, tmp_path: Path) -> None:
     config = make_manager().get_data_ingestion_config()
@@ -117,7 +136,9 @@ def test_invalid_required_subfolders(make_manager, bad_block: str, expected: str
 
 
 def test_images_subfolder_must_be_required(make_manager) -> None:
-    broken = build_config(ingestion=INGESTION_BLOCK.replace("images_subfolder: Images", "images_subfolder: Annotations"))
+    broken = build_config(
+        ingestion=INGESTION_BLOCK.replace("images_subfolder: Images", "images_subfolder: Annotations")
+    )
     with pytest.raises(CustomException, match="images_subfolder"):
         make_manager(broken).get_data_ingestion_config()
 
@@ -129,6 +150,7 @@ def test_ingestion_path_outside_artifacts_root(make_manager) -> None:
 
 
 # ---------------- data validation ----------------
+
 
 def test_data_validation_config_values(make_manager, tmp_path: Path) -> None:
     config = make_manager().get_data_validation_config()
@@ -165,7 +187,11 @@ def test_invalid_validation_params(make_manager, old: str, new: str, expected: s
     ("old", "new", "expected"),
     [
         ("report_file: artifacts/data_validation/", "report_file: artifacts/data_ingestion/", "outside"),
-        ("manifest_file: artifacts/data_validation/manifest.json", "manifest_file: artifacts/data_validation/report.json", "different files"),
+        (
+            "manifest_file: artifacts/data_validation/manifest.json",
+            "manifest_file: artifacts/data_validation/report.json",
+            "different files",
+        ),
         ("labels_subfolder: Labels", "labels_subfolder: Images", "must be different"),
         ("labels_subfolder: Labels", "labels_subfolder: ../Labels", "plain folder name"),
         ("  root_dir: artifacts/data_validation\n", "", "root_dir"),
@@ -175,3 +201,55 @@ def test_invalid_validation_config(make_manager, old: str, new: str, expected: s
     broken = build_config(validation=VALIDATION_BLOCK.replace(old, new))
     with pytest.raises(CustomException, match=expected):
         make_manager(broken).get_data_validation_config()
+
+
+# ---------------- data split ----------------
+
+
+def test_data_split_config_values(make_manager) -> None:
+    config = make_manager().get_data_split_config()
+
+    assert config.root_dir.is_dir()
+    for path in (config.train_file, config.val_file, config.test_file, config.report_file):
+        assert path.is_relative_to(config.root_dir)
+    assert not config.manifest_file.is_relative_to(config.root_dir)
+    assert isinstance(config.seed, int) and config.seed == 42
+    assert isinstance(config.test_split_ratio, float)
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("test_split_ratio: 0.2", "test_split_ratio: 0.9", "less than 1"),
+        ("val_split_ratio: 0.2", "val_split_ratio: -0.1", ">= 0.0"),
+        ("seed: 42", "seed: 4.2", "must be an integer"),
+        ("seed: 42", "seed: true", "must be an integer"),
+        ("seed: 42", "seed: -1", ">= 0"),
+    ],
+)
+def test_invalid_split_params(make_manager, old: str, new: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(params_text=VALID_PARAMS.replace(old, new)).get_data_split_config()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "expected"),
+    [
+        ("train_file: artifacts/data_split/", "train_file: artifacts/data_validation/", "outside"),
+        (
+            "val_file: artifacts/data_split/val.json",
+            "val_file: artifacts/data_split/train.json",
+            "must all be different",
+        ),
+        (
+            "manifest_file: artifacts/data_validation/manifest.json",
+            "manifest_file: artifacts/data_split/manifest.json",
+            "must not be inside",
+        ),
+        ("  test_file: artifacts/data_split/test.json\n", "", "test_file"),
+    ],
+)
+def test_invalid_split_config(make_manager, old: str, new: str, expected: str) -> None:
+    broken = build_config(split=SPLIT_BLOCK.replace(old, new))
+    with pytest.raises(CustomException, match=expected):
+        make_manager(broken).get_data_split_config()

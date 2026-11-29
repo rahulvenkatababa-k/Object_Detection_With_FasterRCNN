@@ -6,16 +6,16 @@ stages:
     deps:
     - path: src/object_detection_with_fasterrcnn/components/data_ingestion.py
       hash: md5
-      md5: ad706fa83b2910059d1549b7149c976b
-      size: 3145
+      md5: dac6ac8acf5b2478a6dffdfa9552be3d
+      size: 3107
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: 5bd98633662bb0c4facf7e09f5318c2d
-      size: 8529
+      md5: c874f892131bf84a1426171475ae0c63
+      size: 11559
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
       hash: md5
-      md5: 504f2b60a2dc61563dd76cb176a1fa00
+      md5: a79d94d0d5de9322f5083b286119ba2a
       size: 993
     params:
       config/config.yaml:
@@ -44,25 +44,25 @@ stages:
       nfiles: 666
     - path: src/object_detection_with_fasterrcnn/components/data_validation.py
       hash: md5
-      md5: c3a1fe6163b3cc761b98751b1098bd06
-      size: 7243
+      md5: b5afaf2f0f9cc737f3f3c7a966116be0
+      size: 6877
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: 5bd98633662bb0c4facf7e09f5318c2d
-      size: 8529
+      md5: c874f892131bf84a1426171475ae0c63
+      size: 11559
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_02_data_validation.py
       hash: md5
-      md5: 18be11b985d2f2b078d3a330b2c535bd
-      size: 1069
+      md5: 3322981f693136b9c20fa35074f918cd
+      size: 1071
     - path: src/object_detection_with_fasterrcnn/utils/image_utils.py
       hash: md5
-      md5: 4dcb7512ac14cb47297222ef47617800
-      size: 877
+      md5: 576163c239cfc58d59eb76a639a581ae
+      size: 879
     - path: src/object_detection_with_fasterrcnn/utils/label_utils.py
       hash: md5
-      md5: 9015fc6f62649598c13e8690d50f4974
-      size: 2769
+      md5: f886a598d40ba01d1c7fe065c1376f4f
+      size: 2771
     params:
       params.yaml:
         data_validation:
@@ -85,3 +85,62 @@ stages:
       hash: md5
       md5: b3bd507be48036f01749495ddc363acf
       size: 212
+  data_split:
+    cmd: uv run python -m 
+      object_detection_with_fasterrcnn.pipeline.stage_03_data_split
+    deps:
+    - path: artifacts/data_validation/manifest.json
+      hash: md5
+      md5: ca2fa46e303d6e4e87c628ccd8615406
+      size: 97110
+    - path: src/object_detection_with_fasterrcnn/components/data_split.py
+      hash: md5
+      md5: 060ee1cfc36059582c68dcf9b1cf7d82
+      size: 3320
+    - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
+      hash: md5
+      md5: c874f892131bf84a1426171475ae0c63
+      size: 11559
+    - path: src/object_detection_with_fasterrcnn/pipeline/stage_03_data_split.py
+      hash: md5
+      md5: d98517bdd9add3ebd25357d74bc6d40a
+      size: 957
+    - path: src/object_detection_with_fasterrcnn/utils/common.py
+      hash: md5
+      md5: 09ff502bb07010df84fbff53891a4d1c
+      size: 3849
+    - path: src/object_detection_with_fasterrcnn/utils/split_utils.py
+      hash: md5
+      md5: e76b8bb19da2d7c72a3c668c37c379c4
+      size: 2235
+    params:
+      params.yaml:
+        data_split:
+          test_split_ratio: 0.2
+          val_split_ratio: 0.2
+          seed: 42
+      config/config.yaml:
+        data_split:
+          root_dir: artifacts/data_split
+          manifest_file: artifacts/data_validation/manifest.json
+          train_file: artifacts/data_split/train.json
+          val_file: artifacts/data_split/val.json
+          test_file: artifacts/data_split/test.json
+          report_file: artifacts/data_split/report.json
+    outs:
+    - path: artifacts/data_split/report.json
+      hash: md5
+      md5: a39ce194eac73d6d1dfb4af0325a2027
+      size: 327
+    - path: artifacts/data_split/test.json
+      hash: md5
+      md5: ff9aaede10ae8ae297826a2239470679
+      size: 19302
+    - path: artifacts/data_split/train.json
+      hash: md5
+      md5: e029a61b57e2814e52487a448b7c17e1
+      size: 58480
+    - path: artifacts/data_split/val.json
+      hash: md5
+      md5: 1cb72255f774981950aaa2df82f2d97a
+      size: 19255

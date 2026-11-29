@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+
 @dataclass(frozen=True)
 class DataIngestionConfig:
     root_dir: Path
@@ -8,6 +9,7 @@ class DataIngestionConfig:
     raw_data_dir: Path
     required_subfolders: tuple[str, ...]
     images_subfolder: str
+
 
 @dataclass(frozen=True)
 class DataValidationConfig:
@@ -19,3 +21,16 @@ class DataValidationConfig:
     manifest_file: Path
     max_invalid_fraction: float
     min_box_size: float
+
+
+@dataclass(frozen=True)
+class DataSplitConfig:
+    root_dir: Path
+    manifest_file: Path
+    train_file: Path
+    val_file: Path
+    test_file: Path
+    report_file: Path
+    test_split_ratio: float
+    val_split_ratio: float
+    seed: int

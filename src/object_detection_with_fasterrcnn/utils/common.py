@@ -1,5 +1,9 @@
+import json
+import os
+from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
+
 import yaml
 
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
@@ -48,6 +52,7 @@ def read_yaml(path_to_yaml: Path | str) -> dict[str, Any]:
     logger.info(f"Successfully loaded the yaml file from: {yaml_path}")
     return content
 
+
 def create_directories(path_to_directories: Iterable[Path | str], verbose: bool = True) -> None:
     # A str is iterable character by character, so a bare str or Path must be rejected
     if isinstance(path_to_directories, (str, Path)):
@@ -80,3 +85,18 @@ def create_directories(path_to_directories: Iterable[Path | str], verbose: bool 
         if verbose:
             state = "already exists" if already_existed else "created"
             logger.info(f"Directory {state}: {dir_path}")
+
+
+def write_json(path: Path | str, payload: Any) -> None:
+    """Write JSON atomically: temp file first, then rename over the target."""
+    path = Path(path)
+    tmp_path = path.with_suffix(path.suffix + ".tmp")
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        os.replace(tmp_path, path)  # atomic on Windows and Linux
+    except (OSError, TypeError, ValueError) as e:  # TypeError/ValueError: payload not JSON-serializable
+        tmp_path.unlink(missing_ok=True)
+        message = f"Failed to write JSON to {path}: {e}"
+        logger.error(message)
+        raise CustomException(message, e) from e

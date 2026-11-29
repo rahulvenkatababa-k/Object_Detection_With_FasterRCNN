@@ -46,9 +46,7 @@ def setup_logging(log_dir: Path | str = DEFAULT_LOG_DIR, level: int = logging.IN
     console_handler.set_name(CONSOLE_HANDLER_NAME)
     console_handler.setFormatter(formatter)
 
-    file_handler = RotatingFileHandler(
-        log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8"
-    )
+    file_handler = RotatingFileHandler(log_file, maxBytes=5 * 1024 * 1024, backupCount=3, encoding="utf-8")
     file_handler.set_name(FILE_HANDLER_NAME)
     file_handler.setFormatter(formatter)
 
