@@ -36,3 +36,14 @@ class ModelTrainingArtifact:
     best_epoch: int
     best_map: float
     epochs_trained: int
+
+
+@dataclass(frozen=True)
+class ModelEvaluationArtifact:
+    metrics_file: Path
+    predictions_file: Path
+    visualizations_dir: Path
+    map: float
+    map_50: float
+    precision: float
+    recall: float

@@ -80,3 +80,27 @@ stages:
           cache: false
           x: epoch
           y: map
+  model_evaluation:
+    cmd: uv run python -m object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation
+    deps:
+      - artifacts/model_training/best_model.pt
+      - artifacts/data_split/test.json
+      - artifacts/data_ingestion/raw_data
+      - src/object_detection_with_fasterrcnn/pipeline/stage_05_model_evaluation.py
+      - src/object_detection_with_fasterrcnn/components/model_evaluator.py
+      - src/object_detection_with_fasterrcnn/components/model_loader.py
+      - src/object_detection_with_fasterrcnn/components/model_factory.py
+      - src/object_detection_with_fasterrcnn/components/dataset.py
+      - src/object_detection_with_fasterrcnn/utils/detection_metrics.py
+      - src/object_detection_with_fasterrcnn/utils/image_utils.py
+      - src/object_detection_with_fasterrcnn/configuration/configuration.py
+    params:
+      - model_evaluation
+      - config/config.yaml:
+          - model_evaluation
+    outs:
+      - artifacts/model_evaluation/predictions.json
+      - artifacts/model_evaluation/visualizations
+    metrics:
+      - artifacts/model_evaluation/metrics.json:
+          cache: false
