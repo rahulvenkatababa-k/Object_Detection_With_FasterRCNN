@@ -41,3 +41,35 @@ class AugmentationParams:
     horizontal_flip_p: float
     brightness_contrast_p: float
     min_visibility: float
+
+
+@dataclass(frozen=True)
+class ModelTrainingConfig:
+    # paths
+    root_dir: Path
+    train_file: Path
+    val_file: Path
+    raw_data_dir: Path
+    best_model_file: Path
+    last_checkpoint_file: Path
+    metrics_file: Path
+    history_file: Path
+    # model
+    backbone: str
+    pretrained: bool
+    # optimisation
+    epochs: int
+    batch_size: int
+    learning_rate: float
+    momentum: float
+    weight_decay: float
+    warmup_epochs: int
+    patience: int
+    grad_clip_norm: float
+    amp: bool
+    # runtime
+    num_workers: int
+    device: str
+    seed: int
+    deterministic: bool
+    augmentation: AugmentationParams
