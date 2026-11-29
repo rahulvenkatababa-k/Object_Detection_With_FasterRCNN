@@ -5,6 +5,7 @@ from typing import Any, NoReturn
 from object_detection_with_fasterrcnn.constants import CONFIG_FILE_PATH, PARAMS_FILE_PATH, ROOT_DIR
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.entity.config_entity import (
+    AugmentationParams,
     DataIngestionConfig,
     DataSplitConfig,
     DataValidationConfig,
@@ -171,9 +172,7 @@ class ConfigurationManager:
         params = self._get_section(self.params, name)
 
         root_dir = self._require_artifact_path(section, "root_dir", name)
-        raw_data_dir = self._require_artifact_path(
-            section, "raw_data_dir", name
-        )  
+        raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)
         # input: existence checked at run time
 
         images_subfolder = self._require_folder_name(section, "images_subfolder", name)
@@ -245,4 +244,15 @@ class ConfigurationManager:
             test_split_ratio=test_ratio,
             val_split_ratio=val_ratio,
             seed=seed,
+        )
+
+    def get_augmentation_params(self) -> AugmentationParams:
+        name = "augmentation"
+        params = self._get_section(self.params, name)
+        return AugmentationParams(
+            horizontal_flip_p=self._require_number(params, "horizontal_flip_p", name, min_value=0.0, max_value=1.0),
+            brightness_contrast_p=self._require_number(
+                params, "brightness_contrast_p", name, min_value=0.0, max_value=1.0
+            ),
+            min_visibility=self._require_number(params, "min_visibility", name, min_value=0.0, max_value=1.0),
         )
