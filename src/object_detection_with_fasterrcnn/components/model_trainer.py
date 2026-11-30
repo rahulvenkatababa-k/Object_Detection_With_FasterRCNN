@@ -14,6 +14,7 @@ from object_detection_with_fasterrcnn.custom_exception.custom_exception import C
 from object_detection_with_fasterrcnn.entity.artifact_entity import ModelTrainingArtifact
 from object_detection_with_fasterrcnn.entity.config_entity import ModelTrainingConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker, NullTracker
 from object_detection_with_fasterrcnn.utils.common import write_json
 from object_detection_with_fasterrcnn.utils.torch_utils import (
     make_generator,
@@ -53,9 +54,17 @@ def _save_atomic(payload: dict[str, Any], path: Path) -> None:
 
 
 class ModelTrainer:
-    def __init__(self, config: ModelTrainingConfig, model_kwargs: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        config: ModelTrainingConfig,
+        model_kwargs: dict[str, Any] | None = None,
+        tracker: ExperimentTracker | None = None,
+    ) -> None:
         self.config = config
         self.model_kwargs = model_kwargs or {}  # e.g. min_size/max_size; tests use tiny values
+        self.tracker = tracker
+        if self.tracker is not None:
+            self.tracker = NullTracker
         self.device = select_device(config.device)
         self.use_amp = config.amp and self.device.type == "cuda"  # AMP only helps on GPU
 
