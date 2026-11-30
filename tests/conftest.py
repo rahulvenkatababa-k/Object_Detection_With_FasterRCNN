@@ -1,3 +1,42 @@
 import os
 
 os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
+
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+
+class RecordingTracker:
+    """Fake ExperimentTracker for tests: remembers every call, logs nothing anywhere."""
+
+    def __init__(self) -> None:
+        self.params: dict[str, Any] = {}
+        self.tags: dict[str, str] = {}
+        self.metrics: list[tuple[str, float, int | None]] = []  # (name, value, step)
+        self.artifacts: list[tuple[str, str | None]] = []  # (local path, artifact_path)
+
+    def log_params(self, params: dict[str, Any]) -> None:
+        self.params.update(params)
+
+    def log_metric(self, name: str, value: float, step: int | None = None) -> None:
+        self.metrics.append((name, value, step))
+
+    def log_artifact(self, local_path: Path | str, artifact_path: str | None = None) -> None:
+        self.artifacts.append((str(local_path), artifact_path))
+
+    def log_artifacts(self, local_dir: Path | str, artifact_path: str | None = None) -> None:
+        self.artifacts.append((str(local_dir), artifact_path))
+
+    def set_tags(self, tags: dict[str, str]) -> None:
+        self.tags.update(tags)
+
+    def metric_history(self, name: str) -> list[tuple[int | None, float]]:
+        """All (step, value) pairs logged for one metric, in order."""
+        return [(step, value) for logged_name, value, step in self.metrics if logged_name == name]
+
+
+@pytest.fixture
+def recording_tracker() -> RecordingTracker:
+    return RecordingTracker()
