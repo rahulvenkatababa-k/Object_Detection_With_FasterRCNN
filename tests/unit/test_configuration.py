@@ -97,6 +97,7 @@ DEFAULT_BLOCKS = {
     "evaluation": EVALUATION_BLOCK,
 }
 
+
 def build_config(**overrides: str) -> str:
     unknown = set(overrides) - set(DEFAULT_BLOCKS)
     if unknown:
