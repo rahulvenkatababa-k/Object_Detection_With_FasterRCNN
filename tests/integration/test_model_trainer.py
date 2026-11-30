@@ -8,6 +8,7 @@ from PIL import Image
 from object_detection_with_fasterrcnn.components.model_factory import build_model
 from object_detection_with_fasterrcnn.components.model_trainer import ModelTrainer
 from object_detection_with_fasterrcnn.entity.config_entity import AugmentationParams, ModelTrainingConfig
+from object_detection_with_fasterrcnn.tracking.tracker import NullTracker
 
 
 def _tiny_config(tmp_path: Path, epochs: int = 2) -> ModelTrainingConfig:
@@ -103,3 +104,14 @@ def test_last_checkpoint_has_resume_state(tmp_path: Path) -> None:
 
     checkpoint = torch.load(config.last_checkpoint_file, map_location="cpu", weights_only=True)
     assert {"optimizer_state_dict", "scheduler_state_dict", "scaler_state_dict", "best_epoch"} <= set(checkpoint)
+
+
+
+def test_trainer_uses_given_tracker(tmp_path: Path, recording_tracker) -> None:
+    trainer = ModelTrainer(_tiny_config(tmp_path), model_kwargs=TINY_MODEL, tracker=recording_tracker)
+    assert trainer.tracker is recording_tracker
+
+
+def test_trainer_defaults_to_null_tracker(tmp_path: Path) -> None:
+    trainer = ModelTrainer(_tiny_config(tmp_path))
+    assert isinstance(trainer.tracker, NullTracker)
