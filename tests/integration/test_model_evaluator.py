@@ -65,6 +65,7 @@ def _setup(tmp_path: Path, n_images: int = 3) -> ModelEvaluationConfig:
         num_visualizations=2,
         batch_size=2,
         device="cpu",
+        mlflow_run_file=tmp_path / "mlflow_run.json",
     )
 
 

@@ -117,6 +117,9 @@ class ModelTrainer:
         for name, value in final_metrics.items():
             self.tracker.log_metric(name, value)
 
+    def _log_artifact(self, local_path: Path | str, artifact_path: str | None = None) -> None:
+        self.tracker.log_artifact(local_path=local_path, artifact_path=artifact_path)
+
     def _build_loaders(self) -> tuple[DataLoader, DataLoader]:
         c = self.config
         train_dataset = GunDetectionDataset(
@@ -301,6 +304,10 @@ class ModelTrainer:
         }
         write_json(c.metrics_file, summary)
         self._log_final_metrics(summary)
+        self._log_artifact(c.best_model_file, artifact_path="model")
+        self._log_artifact(c.history_file, artifact_path="training")
+        self._log_artifact(c.metrics_file, artifact_path="training")
+
         logger.info(f"Training done: best val mAP {summary['best_map']:.4f} at epoch {summary['best_epoch']}")
 
         return ModelTrainingArtifact(

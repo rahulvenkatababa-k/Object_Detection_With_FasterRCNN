@@ -1,0 +1,30 @@
+import hashlib
+import subprocess
+from pathlib import Path
+
+
+def get_git_commit() -> str:
+    try:
+        result = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        sha = result.stdout.strip()
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return "unknown"
+    return sha if sha else "unknown"
+
+
+def get_git_state() -> str:
+    try:
+        result = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=True)
+    except (FileNotFoundError, subprocess.CalledProcessError):
+        return "unknown"
+    return "dirty" if result.stdout.strip() else "clean"
+
+
+def file_sha256(path: Path) -> str:
+    file_path = Path(path)
+    if not file_path.is_file():
+        return "unknown"
+    try:
+        return hashlib.sha256(file_path.read_bytes()).hexdigest()
+    except OSError:
+        return "unknown"
