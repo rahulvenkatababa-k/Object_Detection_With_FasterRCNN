@@ -17,6 +17,7 @@ from object_detection_with_fasterrcnn.entity.config_entity import (
     DataValidationConfig,
     ModelEvaluationConfig,
     ModelTrainingConfig,
+    TrackingConfig,
 )
 from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.utils.common import create_directories, read_yaml
@@ -301,7 +302,9 @@ class ConfigurationManager:
         last_checkpoint_file = self._require_artifact_path(section, "last_checkpoint_file", name, inside=root_dir)
         metrics_file = self._require_artifact_path(section, "metrics_file", name, inside=root_dir)
         history_file = self._require_artifact_path(section, "history_file", name, inside=root_dir)
-        outputs = [best_model_file, last_checkpoint_file, metrics_file, history_file]
+        mlflow_run_file = self._require_artifact_path(section, "mlflow_run_file", name, inside=root_dir)
+
+        outputs = [best_model_file, last_checkpoint_file, metrics_file, history_file, mlflow_run_file]
         if len(set(outputs)) != len(outputs):
             self._fail(f"'{name}' output files must all be different: {[str(p) for p in outputs]}")
 
@@ -341,6 +344,7 @@ class ConfigurationManager:
             seed=self._require_int(params, "seed", name, min_value=0),
             deterministic=self._require_bool(params, "deterministic", name),
             augmentation=self.get_augmentation_params(),
+            mlflow_run_file=mlflow_run_file,
         )
 
     def get_model_evaluation_config(self) -> ModelEvaluationConfig:
@@ -353,6 +357,10 @@ class ConfigurationManager:
         test_file = self._require_artifact_path(section, "test_file", name)
         raw_data_dir = self._require_artifact_path(section, "raw_data_dir", name)
         model_file = self._require_artifact_path(section, "model_file", name)
+        mlflow_run_file = self._require_artifact_path(section, "mlflow_run_file", name)
+        for input_path in (test_file, raw_data_dir, model_file, mlflow_run_file):
+            if input_path.is_relative_to(root_dir):
+                self._fail(f"'{name}' input {input_path} must not be inside its own folder {root_dir}")
         for input_path in (test_file, raw_data_dir, model_file):
             if input_path.is_relative_to(root_dir):
                 self._fail(f"'{name}' input {input_path} must not be inside its own folder {root_dir}")
@@ -385,4 +393,13 @@ class ConfigurationManager:
             num_visualizations=self._require_int(params, "num_visualizations", name, min_value=0),
             batch_size=self._require_int(params, "batch_size", name, min_value=1),
             device=self._require_choice(params, "device", name, DEVICE_CHOICES),
+            mlflow_run_file=mlflow_run_file,
         )
+
+    def get_tracking_config(self) -> TrackingConfig:
+        name = "tracking"
+        section = self._get_section(self.config, name=name)
+        experiment_name = self._require(section, "experiment_name", name)
+        if not isinstance(experiment_name, str) or not experiment_name.strip():
+            self._fail(f"{name}.experiment_name must be a non empty string got {experiment_name!r}")
+        return TrackingConfig(experiment_name=experiment_name.strip())

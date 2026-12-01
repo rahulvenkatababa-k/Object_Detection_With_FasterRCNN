@@ -40,3 +40,15 @@ class RecordingTracker:
 @pytest.fixture
 def recording_tracker() -> RecordingTracker:
     return RecordingTracker()
+
+
+@pytest.fixture
+def isolated_mlflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Run MLflow entirely inside tmp_path: database AND default ./mlruns artifact folder.
+
+    chdir matters: when set_experiment creates a new experiment, MLflow puts its
+    artifacts in ./mlruns relative to the current directory.
+    """
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
+    return tmp_path
