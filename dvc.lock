@@ -10,8 +10,8 @@ stages:
       size: 3107
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c890bc35d79feaba1287c1219eb70999
-      size: 19246
+      md5: ec4d4092c854a32a96b91573ee3cf8fc
+      size: 20288
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_01_data_ingestion.py
       hash: md5
@@ -48,8 +48,8 @@ stages:
       size: 6877
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c890bc35d79feaba1287c1219eb70999
-      size: 19246
+      md5: ec4d4092c854a32a96b91573ee3cf8fc
+      size: 20288
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_02_data_validation.py
       hash: md5
@@ -99,8 +99,8 @@ stages:
       size: 3303
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c890bc35d79feaba1287c1219eb70999
-      size: 19246
+      md5: ec4d4092c854a32a96b91573ee3cf8fc
+      size: 20288
     - path: src/object_detection_with_fasterrcnn/pipeline/stage_03_data_split.py
       hash: md5
       md5: d98517bdd9add3ebd25357d74bc6d40a
@@ -171,17 +171,22 @@ stages:
       size: 2557
     - path: src/object_detection_with_fasterrcnn/components/model_trainer.py
       hash: md5
-      md5: 2d7e23c3108f455fac1cb75d8ce2082f
-      size: 11532
+      md5: c79559f83493491d1b1d5f829af86bc7
+      size: 14487
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c890bc35d79feaba1287c1219eb70999
-      size: 19246
+      md5: ec4d4092c854a32a96b91573ee3cf8fc
+      size: 20288
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_04_model_training.py
       hash: md5
-      md5: d17164fd434567ec5bbccfe4a1e5edfb
-      size: 1059
+      md5: 1989a2c05538fe8e10859d715b7ef7c8
+      size: 2463
+    - path: src/object_detection_with_fasterrcnn/tracking
+      hash: md5
+      md5: cebc29e9f73a55d76c6069432dc2bb30.dir
+      size: 14473
+      nfiles: 10
     - path: src/object_detection_with_fasterrcnn/utils/image_utils.py
       hash: md5
       md5: f37b615d8c0edcdaa8b64a50937b5bae
@@ -230,23 +235,28 @@ stages:
           last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
           metrics_file: artifacts/model_training/metrics.json
           history_file: artifacts/model_training/history.json
+          mlflow_run_file: artifacts/model_training/mlflow_run.json
     outs:
     - path: artifacts/model_training/best_model.pt
       hash: md5
-      md5: 25cf5c4dfee680231de409e536f3afc4
+      md5: f103143688d38a19fb4a028ebb9df9ab
       size: 165729727
     - path: artifacts/model_training/history.json
       hash: md5
-      md5: e832c43311b5d50da653a1888ad8f61e
-      size: 4779
+      md5: 41ac1ea4affc7c6fb2e0323d7abf5805
+      size: 4774
     - path: artifacts/model_training/last_checkpoint.pt
       hash: md5
-      md5: ffd96ffd23128bd213d79c8b7a8f2b92
+      md5: e1afb16b7ad037fb95c1ac04e3f1c690
       size: 330061928
     - path: artifacts/model_training/metrics.json
       hash: md5
-      md5: 97efab5acbfe6e0a547aa1c295b23a7f
+      md5: a34dcd2de52da09701326a208bc7a462
       size: 264
+    - path: artifacts/model_training/mlflow_run.json
+      hash: md5
+      md5: f1bc2f11aa8641dfe9c3e5d19d7305dc
+      size: 77
   model_evaluation:
     cmd: uv run python -m 
       object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation
@@ -262,7 +272,7 @@ stages:
       size: 19302
     - path: artifacts/model_training/best_model.pt
       hash: md5
-      md5: 25cf5c4dfee680231de409e536f3afc4
+      md5: f103143688d38a19fb4a028ebb9df9ab
       size: 165729727
     - path: src/object_detection_with_fasterrcnn/components/dataset.py
       hash: md5
@@ -282,8 +292,8 @@ stages:
       size: 1934
     - path: src/object_detection_with_fasterrcnn/configuration/configuration.py
       hash: md5
-      md5: c890bc35d79feaba1287c1219eb70999
-      size: 19246
+      md5: ec4d4092c854a32a96b91573ee3cf8fc
+      size: 20288
     - path: 
         src/object_detection_with_fasterrcnn/pipeline/stage_05_model_evaluation.py
       hash: md5
@@ -316,17 +326,18 @@ stages:
           metrics_file: artifacts/model_evaluation/metrics.json
           predictions_file: artifacts/model_evaluation/predictions.json
           visualizations_dir: artifacts/model_evaluation/visualizations
+          mlflow_run_file: artifacts/model_training/mlflow_run.json
     outs:
     - path: artifacts/model_evaluation/metrics.json
       hash: md5
-      md5: 6003b8afedb994509a7de0246e796d77
-      size: 467
+      md5: 9006786e32433052fe54f3c6a2951825
+      size: 466
     - path: artifacts/model_evaluation/predictions.json
       hash: md5
-      md5: 46a7d09bfe222081ba1a44b740eb6cb3
-      size: 70777
+      md5: 6f9c99f773d1a30a70f88cbf8c57bc01
+      size: 55497
     - path: artifacts/model_evaluation/visualizations
       hash: md5
-      md5: 4405573c554248aca05e99b40cda633f.dir
-      size: 158538
+      md5: 9a3fc242d9eac6c979898906e0761825.dir
+      size: 181225
       nfiles: 8
