@@ -1,6 +1,16 @@
 import hashlib
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
+
+CODE_PATHS: tuple[str, ...] = (
+    "src",
+    "config",
+    "params.yaml",
+    "dvc.yaml",
+    "pyproject.toml",
+    "uv.lock",
+)
 
 
 def get_git_commit() -> str:
@@ -12,9 +22,12 @@ def get_git_commit() -> str:
     return sha if sha else "unknown"
 
 
-def get_git_state() -> str:
+def get_git_state(paths: Sequence[str] | None = None) -> str:
+    cmd = ["git", "status", "--porcelain"]
+    if paths is not None:
+        cmd.extend(["--", *paths])
     try:
-        result = subprocess.run(["git", "status", "--porcelain"], capture_output=True, text=True, check=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
     except (FileNotFoundError, subprocess.CalledProcessError):
         return "unknown"
     return "dirty" if result.stdout.strip() else "clean"
