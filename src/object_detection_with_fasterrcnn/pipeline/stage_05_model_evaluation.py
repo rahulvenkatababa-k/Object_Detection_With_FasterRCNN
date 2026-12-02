@@ -1,16 +1,29 @@
+import mlflow
+
 from object_detection_with_fasterrcnn.components.model_evaluator import ModelEvaluator
 from object_detection_with_fasterrcnn.configuration.configuration import ConfigurationManager
 from object_detection_with_fasterrcnn.entity.artifact_entity import ModelEvaluationArtifact
+from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
+from object_detection_with_fasterrcnn.tracking.mlflow_tracker import MLflowTracker
+from object_detection_with_fasterrcnn.tracking.run_info import read_run_info
 
 logger = get_logger(__name__)
 STAGE_NAME = "Model Evaluation"
 
 
+def run_tracked_evaluation(config: ModelEvaluationConfig) -> ModelEvaluationArtifact:
+    info = read_run_info(config.mlflow_run_file)
+    with mlflow.start_run(run_id=info.run_id):
+        tracker = MLflowTracker()
+        artifact = ModelEvaluator(config=config, tracker=tracker).initiate_model_evaluation()
+    return artifact
+
+
 class ModelEvaluationPipeline:
     def run(self) -> ModelEvaluationArtifact:
         config = ConfigurationManager().get_model_evaluation_config()
-        return ModelEvaluator(config).initiate_model_evaluation()
+        return run_tracked_evaluation(config=config)
 
 
 if __name__ == "__main__":
