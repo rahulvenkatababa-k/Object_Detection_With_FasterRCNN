@@ -85,3 +85,18 @@ def test_file_sha256_stable_and_content_sensitive(tmp_path: Path) -> None:
 
 def test_file_sha256_missing_file(tmp_path: Path) -> None:
     assert run_context.file_sha256(tmp_path / "nope.lock") == "unknown"
+
+
+def test_git_state_limited_to_given_paths(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list = []
+    monkeypatch.setattr(run_context.subprocess, "run", _recording_run("", calls))
+
+    assert run_context.get_git_state(paths=["src", "params.yaml"]) == "clean"
+    assert calls == [["git", "status", "--porcelain", "--", "src", "params.yaml"]]
+
+
+def test_code_paths_cover_code_and_config_but_not_outputs() -> None:
+    paths = set(run_context.CODE_PATHS)
+
+    assert {"src", "config", "params.yaml", "dvc.yaml", "pyproject.toml", "uv.lock"} <= paths
+    assert "dvc.lock" not in paths and "artifacts" not in paths  # modified by the pipeline itself

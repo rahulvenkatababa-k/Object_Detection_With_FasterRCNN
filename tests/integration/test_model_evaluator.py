@@ -2,8 +2,10 @@ import json
 from dataclasses import replace
 from pathlib import Path
 
+import mlflow
 import pytest
 import torch
+from mlflow.tracking import MlflowClient
 from PIL import Image
 
 from object_detection_with_fasterrcnn.components.model_evaluator import ModelEvaluator
@@ -12,6 +14,9 @@ from object_detection_with_fasterrcnn.components.model_loader import load_model_
 from object_detection_with_fasterrcnn.constants import NUM_CLASSES
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig
+from object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation import run_tracked_evaluation
+from object_detection_with_fasterrcnn.tracking.run_info import RunInfo, write_run_info
+from object_detection_with_fasterrcnn.tracking.tracker import NullTracker
 
 TINY_MODEL = {"min_size": 64, "max_size": 96}
 
@@ -108,3 +113,110 @@ def test_loader_returns_eval_model_and_metadata(tmp_path: Path) -> None:
 
     assert model.training is False
     assert metadata["backbone"] == "mobilenet_v3_large_fpn" and "model_state_dict" not in metadata
+
+
+EVAL_PARAM_KEYS = {"score_threshold", "iou_threshold", "min_map_50", "min_recall"}
+TEST_METRIC_NAMES = {
+    "test_map",
+    "test_map_50",
+    "test_map_75",
+    "test_mar_100",
+    "test_precision",
+    "test_recall",
+    "test_f1",
+    "test_true_positives",
+    "test_false_positives",
+    "test_false_negatives",
+    "gate_passed",
+}
+
+
+def test_evaluator_defaults_to_null_tracker(tmp_path: Path) -> None:
+    assert isinstance(ModelEvaluator(_setup(tmp_path)).tracker, NullTracker)
+
+
+@pytest.mark.slow
+def test_evaluation_logs_params_metrics_and_gate(tmp_path: Path, recording_tracker) -> None:
+    config = _setup(tmp_path)
+
+    ModelEvaluator(config, tracker=recording_tracker).initiate_model_evaluation()
+
+    assert set(recording_tracker.params) == EVAL_PARAM_KEYS
+    for name in TEST_METRIC_NAMES:
+        assert len(recording_tracker.metric_history(name)) == 1, name  # logged exactly once
+
+    metrics = json.loads(config.metrics_file.read_text(encoding="utf-8"))
+    assert recording_tracker.metric_history("test_map") == [(None, metrics["map"])]  # matches the file
+    assert recording_tracker.metric_history("gate_passed") == [(None, 1.0)]
+    assert recording_tracker.tags["gate_passed"] == "true"
+    assert recording_tracker.metric_history("map") == []  # never unprefixed
+
+
+@pytest.mark.slow
+def test_failed_gate_is_still_logged(tmp_path: Path, recording_tracker) -> None:
+    config = replace(_setup(tmp_path), min_map_50=1.0)
+
+    with pytest.raises(CustomException, match="quality gate"):
+        ModelEvaluator(config, tracker=recording_tracker).initiate_model_evaluation()
+
+    # logged BEFORE the raise: the failed run is still inspectable in MLflow
+    assert recording_tracker.metric_history("gate_passed") == [(None, 0.0)]
+    assert recording_tracker.tags["gate_passed"] == "false"
+    assert "map_50" in recording_tracker.tags["gate_failures"]
+
+
+@pytest.mark.slow
+def test_evaluation_logs_artifacts(tmp_path: Path, recording_tracker) -> None:
+    config = _setup(tmp_path)
+
+    ModelEvaluator(config, tracker=recording_tracker).initiate_model_evaluation()
+
+    assert sorted(recording_tracker.artifacts) == sorted(
+        [
+            (str(config.metrics_file), "evaluation"),
+            (str(config.predictions_file), "evaluation"),
+            (str(config.visualizations_dir), "evaluation/visualizations"),
+        ]
+    )
+
+
+@pytest.mark.slow
+def test_failed_gate_still_logs_artifacts(tmp_path: Path, recording_tracker) -> None:
+    config = replace(_setup(tmp_path), min_map_50=1.0)
+
+    with pytest.raises(CustomException, match="quality gate"):
+        ModelEvaluator(config, tracker=recording_tracker).initiate_model_evaluation()
+
+    logged_paths = {path for path, _ in recording_tracker.artifacts}
+    assert str(config.visualizations_dir) in logged_paths  # the images that explain the failure
+
+
+@pytest.mark.slow
+def test_tracked_evaluation_reopens_training_run(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+
+    # simulate what the training stage leaves behind: a finished run + the run file
+    mlflow.set_experiment("test-exp")
+    with mlflow.start_run() as training_run:
+        mlflow.set_tag("stage", "training")
+    write_run_info(
+        config.mlflow_run_file,
+        RunInfo(run_id=training_run.info.run_id, experiment_id=training_run.info.experiment_id),
+    )
+
+    run_tracked_evaluation(config)
+
+    client = MlflowClient()
+    run = client.get_run(training_run.info.run_id)
+    assert run.info.status == "FINISHED"
+    assert run.data.tags["stage"] == "training"  # training's tags are untouched
+    assert run.data.tags["gate_passed"] == "true"  # evaluation added its own
+    assert "test_map_50" in run.data.metrics
+    assert len(client.search_runs([training_run.info.experiment_id])) == 1  # no new run was created
+
+
+def test_tracked_evaluation_without_run_file_fails_clearly(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)  # training never ran: no run file
+
+    with pytest.raises(CustomException, match="not found"):
+        run_tracked_evaluation(config)

@@ -97,6 +97,8 @@ stages:
       - src/object_detection_with_fasterrcnn/utils/detection_metrics.py
       - src/object_detection_with_fasterrcnn/utils/image_utils.py
       - src/object_detection_with_fasterrcnn/configuration/configuration.py
+      - src/object_detection_with_fasterrcnn/tracking
+      - artifacts/model_training/mlflow_run.json
     params:
       - model_evaluation
       - config/config.yaml:
