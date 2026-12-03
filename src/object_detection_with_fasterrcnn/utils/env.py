@@ -16,4 +16,5 @@ def load_env_file(path: Path | str = ROOT_DIR / ".env") -> bool:
     logger.info(f"Loaded environment variables from {target}")
     return True
 
+
 """Load .env if present. Never overrides variables already set (CI secrets win)."""

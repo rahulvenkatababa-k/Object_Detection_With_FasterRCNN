@@ -38,7 +38,9 @@ def _register_and_maybe_promote(
     champion = registrar.champion_score()  # 1. previous champion (None if none yet)
     promote = should_promote(test_map_50, champion, registry.promotion_margin)  # 2. decide first
 
-    version = registrar.register(training_run_id, evaluation_run_id, test_map_50)  # 3. always, after the gate
+    existing = registrar.find_version(training_run_id)  # 3. reuse if already registered
+    reused_existing = existing is not None
+    version = existing if reused_existing else registrar.register(training_run_id, evaluation_run_id, test_map_50)
     if promote:
         registrar.promote(version)  # 4. only winners
 
@@ -47,6 +49,7 @@ def _register_and_maybe_promote(
             "registered_version": version,
             "promoted": "true" if promote else "false",
             "previous_champion_test_map_50": "none" if champion is None else str(champion),
+            "reused_existing_version": "true" if reused_existing else "false",
         }
     )
     logger.info(
