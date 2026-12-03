@@ -13,10 +13,13 @@ from object_detection_with_fasterrcnn.components.model_factory import build_mode
 from object_detection_with_fasterrcnn.components.model_loader import load_model_for_inference
 from object_detection_with_fasterrcnn.constants import NUM_CLASSES
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
-from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig
+from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig, RegistryConfig
 from object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation import run_tracked_evaluation
+from object_detection_with_fasterrcnn.tracking.registry import CHAMPION_ALIAS, ModelRegistrar
 from object_detection_with_fasterrcnn.tracking.run_info import RunInfo, write_run_info
 from object_detection_with_fasterrcnn.tracking.tracker import NullTracker
+
+REGISTRY = RegistryConfig(model_name="gun-detector-test", promotion_margin=0.03)
 
 TINY_MODEL = {"min_size": 64, "max_size": 96}
 
@@ -195,14 +198,15 @@ def test_tracked_evaluation_without_run_file_fails_clearly(tmp_path: Path, isola
     config = _setup(tmp_path)  # training never ran: no run file
 
     with pytest.raises(CustomException, match="not found"):
-        run_tracked_evaluation(config)
+        run_tracked_evaluation(config, REGISTRY)
 
 
 def _fake_training_run(config: ModelEvaluationConfig) -> str:
-    """What the training stage leaves behind: a finished run + the run file."""
+    """What the training stage leaves behind: a finished run with the model artifact + the run file."""
     mlflow.set_experiment("test-exp")
     with mlflow.start_run() as run:
         mlflow.set_tag("stage", "training")
+        mlflow.log_artifact(str(config.model_file), artifact_path="model")
     write_run_info(config.mlflow_run_file, RunInfo(run_id=run.info.run_id, experiment_id=run.info.experiment_id))
     return run.info.run_id
 
@@ -218,7 +222,7 @@ def test_tracked_evaluation_creates_linked_run(tmp_path: Path, isolated_mlflow) 
     config = _setup(tmp_path)
     training_run_id = _fake_training_run(config)
 
-    run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     training = MlflowClient().get_run(training_run_id)
     assert not any(name.startswith("test_") for name in training.data.metrics)  # training run untouched
@@ -236,8 +240,8 @@ def test_reevaluation_with_new_threshold_keeps_both_runs(tmp_path: Path, isolate
     config = _setup(tmp_path)
     training_run_id = _fake_training_run(config)
 
-    run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
-    run_tracked_evaluation(replace(config, score_threshold=0.7), dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(replace(config, score_threshold=0.7),REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     runs = _evaluation_runs(training_run_id)
     assert sorted(r.data.params["score_threshold"] for r in runs) == ["0.5", "0.7"]  # today's bug, gone
@@ -250,7 +254,54 @@ def test_failed_gate_fails_only_the_evaluation_run(tmp_path: Path, isolated_mlfl
     training_run_id = _fake_training_run(config)
 
     with pytest.raises(CustomException, match="quality gate"):
-        run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
+        run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     assert MlflowClient().get_run(training_run_id).info.status == "FINISHED"
     assert [r.info.status for r in _evaluation_runs(training_run_id)] == ["FAILED"]
+
+
+@pytest.mark.slow
+def test_first_passing_model_becomes_champion(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+    training_run_id = _fake_training_run(config)
+
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    client = MlflowClient()
+    champion_version = client.get_registered_model(REGISTRY.model_name).aliases[CHAMPION_ALIAS]
+    version = client.get_model_version(REGISTRY.model_name, champion_version)
+    assert version.run_id == training_run_id
+
+    [evaluation] = _evaluation_runs(training_run_id)
+    assert evaluation.data.tags["promoted"] == "true"
+    assert evaluation.data.tags["previous_champion_test_map_50"] == "none"
+    assert evaluation.data.tags["registered_version"] == str(version.version)
+    assert version.tags["evaluation_run_id"] == evaluation.info.run_id  # linked both ways
+
+
+@pytest.mark.slow
+def test_weaker_model_is_registered_but_not_promoted(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+    training_run_id = _fake_training_run(config)
+    registrar = ModelRegistrar(REGISTRY.model_name)
+    strong = registrar.register(training_run_id, evaluation_run_id="manual", test_map_50=0.99)
+    registrar.promote(strong)
+
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")  # random weights: far below 0.99
+
+    assert str(MlflowClient().get_registered_model(REGISTRY.model_name).aliases[CHAMPION_ALIAS]) == strong
+    [evaluation] = _evaluation_runs(training_run_id)
+    assert evaluation.data.tags["promoted"] == "false"
+    assert evaluation.data.tags["previous_champion_test_map_50"] == "0.99"
+    assert int(evaluation.data.tags["registered_version"]) == int(strong) + 1  # still registered
+
+
+@pytest.mark.slow
+def test_failed_gate_registers_nothing(tmp_path: Path, isolated_mlflow) -> None:
+    config = replace(_setup(tmp_path), min_map_50=1.0)
+    _fake_training_run(config)
+
+    with pytest.raises(CustomException, match="quality gate"):
+        run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    assert len(MlflowClient().search_model_versions(f"name = '{REGISTRY.model_name}'")) == 0

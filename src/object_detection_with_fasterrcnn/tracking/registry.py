@@ -54,3 +54,24 @@ class ModelRegistrar:
                 f"'{PROMOTION_METRIC_TAG}' tag: {raw!r}. Fix or re-register the champion "
                 "before promoting a new model."
             ) from None
+
+    def register(self, training_run_id: str, evaluation_run_id: str, test_map_50: float) -> str:
+        """Create a new version from the training run's model artifact. Never moves the alias."""
+        self.ensure_registered_model()
+        version = self.client.create_model_version(
+            name=self.model_name,
+            source=f"runs:/{training_run_id}/model",
+            run_id=training_run_id,
+            tags={
+                PROMOTION_METRIC_TAG: str(test_map_50),  # str(float) round-trips exactly with float()
+                "training_run_id": training_run_id,
+                "evaluation_run_id": evaluation_run_id,
+            },
+        )
+        logger.info(f"Registered '{self.model_name}' version {version.version} ({PROMOTION_METRIC_TAG}={test_map_50})")
+        return str(version.version)
+
+    def promote(self, version: str) -> None:
+        """Point the champion alias at `version`. Also used for rollback (point it at an older version)."""
+        self.client.set_registered_model_alias(self.model_name, CHAMPION_ALIAS, version)
+        logger.info(f"'{self.model_name}' @{CHAMPION_ALIAS} -> version {version}")

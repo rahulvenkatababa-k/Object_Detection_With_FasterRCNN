@@ -62,3 +62,54 @@ def test_bad_champion_tag_fails_loudly(training_run_id: str, tags: dict[str, str
 
     with pytest.raises(CustomException, match="test_map_50"):
         ModelRegistrar(NAME).champion_score()
+
+
+def test_register_creates_tagged_version(training_run_id: str) -> None:
+    version = ModelRegistrar(NAME).register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.912)
+
+    registered = MlflowClient().get_model_version(NAME, version)
+    assert registered.run_id == training_run_id
+    assert float(registered.tags["test_map_50"]) == 0.912  # exact round trip, no rounding
+    assert registered.tags["training_run_id"] == training_run_id
+    assert registered.tags["evaluation_run_id"] == "eval-1"
+
+
+def test_register_does_not_move_champion(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.912)
+
+    assert registrar.champion_score() is None  # registered, but not promoted
+
+
+def test_each_registration_is_a_new_version(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    first = registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.80)
+    second = registrar.register(training_run_id, evaluation_run_id="eval-2", test_map_50=0.85)
+
+    assert int(second) == int(first) + 1
+
+
+def test_promote_moves_champion_and_keeps_old_version(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    v1 = registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.80)
+    registrar.promote(v1)
+    assert registrar.champion_score() == 0.80
+
+    v2 = registrar.register(training_run_id, evaluation_run_id="eval-2", test_map_50=0.93)
+    registrar.promote(v2)
+    assert registrar.champion_score() == 0.93
+
+    client = MlflowClient()
+    assert str(client.get_registered_model(NAME).aliases[CHAMPION_ALIAS]) == v2
+    assert client.get_model_version(NAME, v1).tags["test_map_50"] == "0.8"  # v1 still there: rollback target
+
+
+def test_rollback_is_just_moving_the_alias(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    v1 = registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.80)
+    v2 = registrar.register(training_run_id, evaluation_run_id="eval-2", test_map_50=0.93)
+    registrar.promote(v2)
+
+    registrar.promote(v1)  # roll back
+
+    assert registrar.champion_score() == 0.80
