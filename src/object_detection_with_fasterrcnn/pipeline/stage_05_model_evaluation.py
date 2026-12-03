@@ -20,6 +20,7 @@ from object_detection_with_fasterrcnn.tracking.run_context import (
 )
 from object_detection_with_fasterrcnn.tracking.run_info import read_run_info
 from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker
+from object_detection_with_fasterrcnn.utils.env import load_env_file
 
 logger = get_logger(__name__)
 STAGE_NAME = "Model Evaluation"
@@ -89,6 +90,7 @@ class ModelEvaluationPipeline:
 
 if __name__ == "__main__":
     setup_logging()
+    load_env_file()
     logger.info(f">>>>> Stage '{STAGE_NAME}' started <<<<<")
     try:
         artifact = ModelEvaluationPipeline().run()

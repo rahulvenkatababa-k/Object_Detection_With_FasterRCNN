@@ -1869,6 +1869,7 @@ train = [
     { name = "matplotlib" },
     { name = "pandas" },
     { name = "pycocotools" },
+    { name = "python-dotenv" },
     { name = "setuptools" },
     { name = "torchmetrics" },
 ]
@@ -1898,6 +1899,7 @@ train = [
     { name = "matplotlib", specifier = ">=3.11.2" },
     { name = "pandas", specifier = ">=3.1.1" },
     { name = "pycocotools", specifier = ">=2.0.11" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "setuptools", specifier = ">=84.2.1" },
     { name = "torchmetrics", specifier = ">=1.9.0" },
 ]
