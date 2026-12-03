@@ -48,3 +48,6 @@ model_evaluation:
 
 tracking:
   experiment_name: gun-detection
+  
+registry:
+  model_name: gun-detector

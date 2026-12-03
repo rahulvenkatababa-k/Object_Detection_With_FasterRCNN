@@ -191,12 +191,12 @@ def test_failed_gate_still_logs_artifacts(tmp_path: Path, recording_tracker) -> 
     assert str(config.visualizations_dir) in logged_paths  # the images that explain the failure
 
 
-
 def test_tracked_evaluation_without_run_file_fails_clearly(tmp_path: Path, isolated_mlflow) -> None:
     config = _setup(tmp_path)  # training never ran: no run file
 
     with pytest.raises(CustomException, match="not found"):
         run_tracked_evaluation(config)
+
 
 def _fake_training_run(config: ModelEvaluationConfig) -> str:
     """What the training stage leaves behind: a finished run + the run file."""

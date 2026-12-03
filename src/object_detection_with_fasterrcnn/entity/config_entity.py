@@ -98,3 +98,9 @@ class ModelEvaluationConfig:
 @dataclass(frozen=True)
 class TrackingConfig:
     experiment_name: str
+
+
+@dataclass(frozen=True)
+class RegistryConfig:
+    model_name: str
+    promotion_margin: float
