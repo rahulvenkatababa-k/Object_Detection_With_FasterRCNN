@@ -50,12 +50,16 @@ def file_sha256(path: Path) -> str:
 
 
 def require_tracking_uri() -> str:
-    try:
-        uri = os.environ.get("MLFLOW_TRACKING_URI")
-        if uri is None or not uri.strip():
-            raise CustomException("MLFLOW_TRACKING_URI environment variable is not set or empty")
-        return uri.strip()
-    except Exception as exc:
-        message = "Missing MLFLOW Tracking URI in environ file"
+    """Return MLFLOW_TRACKING_URI, or stop with instructions if it isn't set.
+
+    Prevents MLflow's silent fallback to a local ./mlflow.db when the variable is missing.
+    """
+    uri = os.environ.get("MLFLOW_TRACKING_URI", "").strip()
+    if not uri:
+        message = (
+            "MLFLOW_TRACKING_URI is not set. Start the MLflow server, then run: "
+            "set MLFLOW_TRACKING_URI=http://127.0.0.1:5000"
+        )
         logger.error(message)
-        raise CustomException(message, exc) from exc
+        raise CustomException(message)
+    return uri
