@@ -323,7 +323,7 @@ stages:
     params:
       params.yaml:
         model_evaluation:
-          score_threshold: 0.5
+          score_threshold: 0.7
           iou_threshold: 0.5
           min_map_50: 0.75
           min_recall: 0.8
@@ -343,14 +343,14 @@ stages:
     outs:
     - path: artifacts/model_evaluation/metrics.json
       hash: md5
-      md5: 0a1c3d3bb754d1721155056484430586
+      md5: 171a4aa72dfb9bef7477a157cd1e922a
       size: 469
     - path: artifacts/model_evaluation/predictions.json
       hash: md5
-      md5: 8c504bfdf3ac679d6062963988be5980
+      md5: 9520b8e934332892816e809ea0b05989
       size: 73795
     - path: artifacts/model_evaluation/visualizations
       hash: md5
-      md5: f6cf4469a6d696fa7fae776d2acce27b.dir
-      size: 174725
+      md5: 596b99c7b4c7a7744012036d011b8148.dir
+      size: 168909
       nfiles: 8
