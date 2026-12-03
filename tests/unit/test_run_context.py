@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.tracking import run_context
 
 
@@ -100,3 +101,19 @@ def test_code_paths_cover_code_and_config_but_not_outputs() -> None:
 
     assert {"src", "config", "params.yaml", "dvc.yaml", "pyproject.toml", "uv.lock"} <= paths
     assert "dvc.lock" not in paths and "artifacts" not in paths  # modified by the pipeline itself
+
+
+def test_require_tracking_uri_returns_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", " http://127.0.0.1:5000 ")
+    assert run_context.require_tracking_uri() == "http://127.0.0.1:5000"
+
+
+@pytest.mark.parametrize("value", [None, "", "   "])
+def test_require_tracking_uri_fails_when_unset(monkeypatch: pytest.MonkeyPatch, value: str | None) -> None:
+    if value is None:
+        monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    else:
+        monkeypatch.setenv("MLFLOW_TRACKING_URI", value)
+
+    with pytest.raises(CustomException, match="MLFLOW_TRACKING_URI"):
+        run_context.require_tracking_uri()

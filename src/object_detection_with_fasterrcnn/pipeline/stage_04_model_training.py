@@ -10,7 +10,13 @@ from object_detection_with_fasterrcnn.entity.artifact_entity import ModelTrainin
 from object_detection_with_fasterrcnn.entity.config_entity import ModelTrainingConfig, TrackingConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
 from object_detection_with_fasterrcnn.tracking.mlflow_tracker import MLflowTracker
-from object_detection_with_fasterrcnn.tracking.run_context import CODE_PATHS, file_sha256, get_git_commit, get_git_state
+from object_detection_with_fasterrcnn.tracking.run_context import (
+    CODE_PATHS,
+    file_sha256,
+    get_git_commit,
+    get_git_state,
+    require_tracking_uri,
+)
 from object_detection_with_fasterrcnn.tracking.run_info import RunInfo, write_run_info
 
 logger = get_logger(__name__)
@@ -23,6 +29,9 @@ def run_tracked_training(
     model_kwargs: dict[str, Any] | None = None,
     dvc_lock_path: Path = ROOT_DIR / "dvc.lock",
 ) -> ModelTrainingArtifact:
+    tracking_uri = require_tracking_uri()
+    mlflow.set_tracking_uri(tracking_uri)
+    logger.info(f"The experiment is getting tracked at {tracking_uri}")
     mlflow.set_experiment(tracking.experiment_name)
     with mlflow.start_run() as run:
         tracker = MLflowTracker()

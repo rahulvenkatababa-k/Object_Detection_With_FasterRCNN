@@ -1,7 +1,13 @@
 import hashlib
+import os
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
+
+from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
+from object_detection_with_fasterrcnn.logger.logger import get_logger
+
+logger = get_logger(__name__)
 
 CODE_PATHS: tuple[str, ...] = (
     "src",
@@ -41,3 +47,15 @@ def file_sha256(path: Path) -> str:
         return hashlib.sha256(file_path.read_bytes()).hexdigest()
     except OSError:
         return "unknown"
+
+
+def require_tracking_uri() -> str:
+    try:
+        uri = os.environ.get("MLFLOW_TRACKING_URI")
+        if uri is None or not uri.strip():
+            raise CustomException("MLFLOW_TRACKING_URI environment variable is not set or empty")
+        return uri.strip()
+    except Exception as exc:
+        message = "Missing MLFLOW Tracking URI in environ file"
+        logger.error(message)
+        raise CustomException(message, exc) from exc

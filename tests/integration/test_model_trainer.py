@@ -286,3 +286,21 @@ def test_failed_training_marks_run_failed_and_writes_no_run_file(tmp_path: Path,
     experiment = mlflow.get_experiment_by_name("test-exp")
     runs = MlflowClient().search_runs([experiment.experiment_id])
     assert [r.info.status for r in runs] == ["FAILED"]
+
+
+def test_tracked_training_refuses_to_run_without_tracking_uri(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    config = _tiny_config(tmp_path)
+
+    with pytest.raises(CustomException, match="MLFLOW_TRACKING_URI"):
+        run_tracked_training(
+            config,
+            TrackingConfig(experiment_name="test-exp"),
+            model_kwargs=TINY_MODEL,
+            dvc_lock_path=tmp_path / "no_dvc.lock",
+        )
+
+    # the exact bug from today: nothing silently created a local store
+    assert not (tmp_path / "mlflow.db").exists()
+    assert not (tmp_path / "mlruns").exists()
