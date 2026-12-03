@@ -75,3 +75,11 @@ class ModelRegistrar:
         """Point the champion alias at `version`. Also used for rollback (point it at an older version)."""
         self.client.set_registered_model_alias(self.model_name, CHAMPION_ALIAS, version)
         logger.info(f"'{self.model_name}' @{CHAMPION_ALIAS} -> version {version}")
+
+    def find_version(self, training_run_id: str) -> str | None:
+        filter = f"name = '{self.model_name}' and run_id = '{training_run_id}'"
+        matches = self.client.search_model_versions(filter_string=filter)
+        if not matches:
+            return None
+        lowest = min(matches, key=lambda mv: int(mv.version))
+        return str(lowest.version)
