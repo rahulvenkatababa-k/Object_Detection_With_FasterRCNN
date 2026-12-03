@@ -67,6 +67,8 @@ model_evaluation:
   num_visualizations: 8
   batch_size: 4
   device: auto
+registry:
+  promotion_margin: 0.03
 """
 
 TRAINING_BLOCK = """model_training:
@@ -490,3 +492,41 @@ def test_training_mlflow_run_file_must_differ_from_other_outputs(make_manager) -
     )
     with pytest.raises(CustomException, match="must all be different"):
         make_manager(broken).get_model_training_config()
+
+REGISTRY_BLOCK = """registry:
+  model_name: gun-detector
+"""
+
+
+def test_registry_config_values(make_manager) -> None:
+    config = make_manager(VALID_CONFIG + REGISTRY_BLOCK).get_registry_config()
+
+    assert config.model_name == "gun-detector"
+    assert isinstance(config.promotion_margin, float) and config.promotion_margin == 0.03
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        ("", "registry"),
+        ("registry:\n  model_name: '   '\n", "model_name"),
+        ("registry:\n  model_name: 7\n", "model_name"),
+    ],
+)
+def test_invalid_registry_config(make_manager, block: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(VALID_CONFIG + block).get_registry_config()
+
+
+@pytest.mark.parametrize(
+    ("new", "expected"),
+    [
+        ("promotion_margin: -0.01", ">= 0.0"),
+        ("promotion_margin: 1.5", "<= 1.0"),
+        ("promotion_margin: high", "finite number"),
+    ],
+)
+def test_invalid_promotion_margin(make_manager, new: str, expected: str) -> None:
+    params = VALID_PARAMS.replace("promotion_margin: 0.03", new)
+    with pytest.raises(CustomException, match=expected):
+        make_manager(VALID_CONFIG + REGISTRY_BLOCK, params_text=params).get_registry_config()

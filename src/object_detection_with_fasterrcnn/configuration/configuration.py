@@ -17,6 +17,7 @@ from object_detection_with_fasterrcnn.entity.config_entity import (
     DataValidationConfig,
     ModelEvaluationConfig,
     ModelTrainingConfig,
+    RegistryConfig,
     TrackingConfig,
 )
 from object_detection_with_fasterrcnn.logger.logger import get_logger
@@ -398,8 +399,21 @@ class ConfigurationManager:
 
     def get_tracking_config(self) -> TrackingConfig:
         name = "tracking"
-        section = self._get_section(self.config, name=name)
-        experiment_name = self._require(section, "experiment_name", name)
-        if not isinstance(experiment_name, str) or not experiment_name.strip():
-            self._fail(f"{name}.experiment_name must be a non empty string got {experiment_name!r}")
-        return TrackingConfig(experiment_name=experiment_name.strip())
+        section = self._get_section(self.config, name)
+        return TrackingConfig(experiment_name=self._require_non_blank_str(section, "experiment_name", name))
+
+    @classmethod
+    def _require_non_blank_str(cls, mapping: dict[str, Any], key: str, section: str, stacklevel: int = 2) -> str:
+        value = cls._require(mapping, key, section, stacklevel=stacklevel + 1)
+        if not isinstance(value, str) or not value.strip():
+            cls._fail(f"'{section}.{key}' must be a non-empty string, got {value!r}", stacklevel=stacklevel)
+        return value.strip()
+
+    def get_registry_config(self) -> RegistryConfig:
+        name = "registry"
+        section = self._get_section(self.config, name)
+        params = self._get_section(self.params, name)
+        return RegistryConfig(
+            model_name=self._require_non_blank_str(section, "model_name", name),
+            promotion_margin=self._require_number(params, "promotion_margin", name, min_value=0.0, max_value=1.0),
+        )
