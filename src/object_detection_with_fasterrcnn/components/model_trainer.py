@@ -14,6 +14,7 @@ from object_detection_with_fasterrcnn.custom_exception.custom_exception import C
 from object_detection_with_fasterrcnn.entity.artifact_entity import ModelTrainingArtifact
 from object_detection_with_fasterrcnn.entity.config_entity import ModelTrainingConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker, NullTracker
 from object_detection_with_fasterrcnn.utils.common import write_json
 from object_detection_with_fasterrcnn.utils.torch_utils import (
     make_generator,
@@ -53,13 +54,71 @@ def _save_atomic(payload: dict[str, Any], path: Path) -> None:
 
 
 class ModelTrainer:
-    def __init__(self, config: ModelTrainingConfig, model_kwargs: dict[str, Any] | None = None) -> None:
+    def __init__(
+        self,
+        config: ModelTrainingConfig,
+        model_kwargs: dict[str, Any] | None = None,
+        tracker: ExperimentTracker | None = None,
+    ) -> None:
         self.config = config
         self.model_kwargs = model_kwargs or {}  # e.g. min_size/max_size; tests use tiny values
+        self.tracker = tracker
+        if self.tracker is None:
+            self.tracker = NullTracker()
         self.device = select_device(config.device)
         self.use_amp = config.amp and self.device.type == "cuda"  # AMP only helps on GPU
 
     # ---------------- setup ----------------
+
+    def _params_for_tracking(self) -> dict[str, Any]:
+        aug = self.config.augmentation
+        return {
+            "backbone": self.config.backbone,
+            "pretrained": self.config.pretrained,
+            "epochs": self.config.epochs,
+            "batch_size": self.config.batch_size,
+            "learning_rate": self.config.learning_rate,
+            "momentum": self.config.momentum,
+            "weight_decay": self.config.weight_decay,
+            "warmup_epochs": self.config.warmup_epochs,
+            "patience": self.config.patience,
+            "grad_clip_norm": self.config.grad_clip_norm,
+            "amp": self.config.amp,
+            "seed": self.config.seed,
+            "deterministic": self.config.deterministic,
+            "aug_horizontal_flip_p": aug.horizontal_flip_p,
+            "aug_brightness_contrast_p": aug.brightness_contrast_p,
+            "aug_min_visibility": aug.min_visibility,
+        }
+
+    def _log_epoch_metrics(self, row: dict[str, Any], step: int | None = None) -> None:
+        epoch = row["epoch"]
+        for key, value in row.items():
+            if key == "epoch":
+                continue
+            elif key in EVAL_KEYS:
+                name = f"val_{key}"
+            elif key == "seconds":
+                name = "epoch_seconds"
+            else:
+                name = key
+            self.tracker.log_metric(name=name, value=float(value), step=epoch)
+
+    def _log_final_metrics(self, summary: dict[str, Any]) -> None:
+        final_metrics: dict[str, float] = {
+            "best_epoch": float(summary["best_epoch"]),
+            "epochs_trained": float(summary["epochs_trained"]),
+            "train_minutes": float(summary["train_minutes"]),
+            "best_val_map": float(summary["best_map"]),
+            "best_val_map_50": float(summary["best_map_50"]),
+            "best_val_map_75": float(summary["best_map_75"]),
+            "stopped_early": 1.0 if summary["stopped_early"] else 0.0,
+        }
+        for name, value in final_metrics.items():
+            self.tracker.log_metric(name, value)
+
+    def _log_artifact(self, local_path: Path | str, artifact_path: str | None = None) -> None:
+        self.tracker.log_artifact(local_path=local_path, artifact_path=artifact_path)
 
     def _build_loaders(self) -> tuple[DataLoader, DataLoader]:
         c = self.config
@@ -178,6 +237,7 @@ class ModelTrainer:
     def initiate_model_training(self) -> ModelTrainingArtifact:
         c = self.config
         seed_everything(c.seed, c.deterministic)
+        self.tracker.log_params(self._params_for_tracking())
         logger.info(f"Training {c.backbone} on {self.device} (amp={self.use_amp}) for up to {c.epochs} epochs")
 
         train_loader, val_loader = self._build_loaders()
@@ -200,6 +260,7 @@ class ModelTrainer:
             row = {"epoch": epoch, "lr": lr, **train_losses, **val_metrics}
             row["seconds"] = round(time.perf_counter() - epoch_start, 1)
             history.append(row)
+            self._log_epoch_metrics(row=row)
             write_json(c.history_file, history)  # every epoch: watchable, survives crashes
 
             improved = stopper.step(val_metrics[MONITOR_METRIC], epoch)
@@ -242,6 +303,11 @@ class ModelTrainer:
             "device": str(self.device),
         }
         write_json(c.metrics_file, summary)
+        self._log_final_metrics(summary)
+        self._log_artifact(c.best_model_file, artifact_path="model")
+        self._log_artifact(c.history_file, artifact_path="training")
+        self._log_artifact(c.metrics_file, artifact_path="training")
+
         logger.info(f"Training done: best val mAP {summary['best_map']:.4f} at epoch {summary['best_epoch']}")
 
         return ModelTrainingArtifact(

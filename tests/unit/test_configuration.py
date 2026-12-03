@@ -67,6 +67,8 @@ model_evaluation:
   num_visualizations: 8
   batch_size: 4
   device: auto
+registry:
+  promotion_margin: 0.03
 """
 
 TRAINING_BLOCK = """model_training:
@@ -78,6 +80,7 @@ TRAINING_BLOCK = """model_training:
   last_checkpoint_file: artifacts/model_training/last_checkpoint.pt
   metrics_file: artifacts/model_training/metrics.json
   history_file: artifacts/model_training/history.json
+  mlflow_run_file: artifacts/model_training/mlflow_run.json
 """
 
 EVALUATION_BLOCK = """model_evaluation:
@@ -88,6 +91,7 @@ EVALUATION_BLOCK = """model_evaluation:
   metrics_file: artifacts/model_evaluation/metrics.json
   predictions_file: artifacts/model_evaluation/predictions.json
   visualizations_dir: artifacts/model_evaluation/visualizations
+  mlflow_run_file: artifacts/model_training/mlflow_run.json
 """
 DEFAULT_BLOCKS = {
     "ingestion": INGESTION_BLOCK,
@@ -96,6 +100,7 @@ DEFAULT_BLOCKS = {
     "training": TRAINING_BLOCK,
     "evaluation": EVALUATION_BLOCK,
 }
+
 
 def build_config(**overrides: str) -> str:
     unknown = set(overrides) - set(DEFAULT_BLOCKS)
@@ -436,3 +441,93 @@ def test_invalid_evaluation_config(make_manager, old: str, new: str, expected: s
     broken = build_config(evaluation=EVALUATION_BLOCK.replace(old, new))
     with pytest.raises(CustomException, match=expected):
         make_manager(broken).get_model_evaluation_config()
+
+
+TRACKING_BLOCK = """tracking:
+  experiment_name: gun-detection
+"""
+
+
+def test_tracking_config_values(make_manager) -> None:
+    config = make_manager(VALID_CONFIG + TRACKING_BLOCK).get_tracking_config()
+    assert config.experiment_name == "gun-detection"
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        ("", "tracking"),  # section missing
+        ("tracking:\n  experiment_name: '   '\n", "experiment_name"),  # blank
+        ("tracking:\n  experiment_name: 123\n", "experiment_name"),  # not a string
+        ("tracking:\n  other_key: x\n", "experiment_name"),  # key missing
+    ],
+)
+def test_invalid_tracking_config(make_manager, block: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(VALID_CONFIG + block).get_tracking_config()
+
+
+def test_training_mlflow_run_file_is_an_output(make_manager) -> None:
+    config = make_manager().get_model_training_config()
+
+    assert config.mlflow_run_file.name == "mlflow_run.json"
+    assert config.mlflow_run_file.is_relative_to(config.root_dir)
+
+
+def test_evaluation_reads_the_file_training_writes(make_manager) -> None:
+    manager = make_manager()
+    evaluation = manager.get_model_evaluation_config()
+    training = manager.get_model_training_config()
+
+    assert not evaluation.mlflow_run_file.is_relative_to(evaluation.root_dir)  # an input
+    assert evaluation.mlflow_run_file == training.mlflow_run_file  # the same file
+
+
+def test_training_mlflow_run_file_must_differ_from_other_outputs(make_manager) -> None:
+    broken = build_config(
+        training=TRAINING_BLOCK.replace(
+            "mlflow_run_file: artifacts/model_training/mlflow_run.json",
+            "mlflow_run_file: artifacts/model_training/metrics.json",
+        )
+    )
+    with pytest.raises(CustomException, match="must all be different"):
+        make_manager(broken).get_model_training_config()
+
+
+REGISTRY_BLOCK = """registry:
+  model_name: gun-detector
+"""
+
+
+def test_registry_config_values(make_manager) -> None:
+    config = make_manager(VALID_CONFIG + REGISTRY_BLOCK).get_registry_config()
+
+    assert config.model_name == "gun-detector"
+    assert isinstance(config.promotion_margin, float) and config.promotion_margin == 0.03
+
+
+@pytest.mark.parametrize(
+    ("block", "expected"),
+    [
+        ("", "registry"),
+        ("registry:\n  model_name: '   '\n", "model_name"),
+        ("registry:\n  model_name: 7\n", "model_name"),
+    ],
+)
+def test_invalid_registry_config(make_manager, block: str, expected: str) -> None:
+    with pytest.raises(CustomException, match=expected):
+        make_manager(VALID_CONFIG + block).get_registry_config()
+
+
+@pytest.mark.parametrize(
+    ("new", "expected"),
+    [
+        ("promotion_margin: -0.01", ">= 0.0"),
+        ("promotion_margin: 1.5", "<= 1.0"),
+        ("promotion_margin: high", "finite number"),
+    ],
+)
+def test_invalid_promotion_margin(make_manager, new: str, expected: str) -> None:
+    params = VALID_PARAMS.replace("promotion_margin: 0.03", new)
+    with pytest.raises(CustomException, match=expected):
+        make_manager(VALID_CONFIG + REGISTRY_BLOCK, params_text=params).get_registry_config()

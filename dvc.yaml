@@ -64,6 +64,7 @@ stages:
       - src/object_detection_with_fasterrcnn/utils/training_utils.py
       - src/object_detection_with_fasterrcnn/utils/image_utils.py
       - src/object_detection_with_fasterrcnn/configuration/configuration.py
+      - src/object_detection_with_fasterrcnn/tracking
     params:
       - model_training
       - augmentation
@@ -72,6 +73,8 @@ stages:
     outs:
       - artifacts/model_training/best_model.pt
       - artifacts/model_training/last_checkpoint.pt
+      - artifacts/model_training/mlflow_run.json:
+          cache: false
     metrics:
       - artifacts/model_training/metrics.json:
           cache: false
@@ -94,10 +97,15 @@ stages:
       - src/object_detection_with_fasterrcnn/utils/detection_metrics.py
       - src/object_detection_with_fasterrcnn/utils/image_utils.py
       - src/object_detection_with_fasterrcnn/configuration/configuration.py
+      - src/object_detection_with_fasterrcnn/tracking
+      - artifacts/model_training/mlflow_run.json
+      - src/object_detection_with_fasterrcnn/utils/common.py
     params:
       - model_evaluation
+      - registry
       - config/config.yaml:
           - model_evaluation
+          - registry
     outs:
       - artifacts/model_evaluation/predictions.json
       - artifacts/model_evaluation/visualizations
