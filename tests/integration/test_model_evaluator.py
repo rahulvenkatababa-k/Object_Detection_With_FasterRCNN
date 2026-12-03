@@ -241,7 +241,7 @@ def test_reevaluation_with_new_threshold_keeps_both_runs(tmp_path: Path, isolate
     training_run_id = _fake_training_run(config)
 
     run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
-    run_tracked_evaluation(replace(config, score_threshold=0.7),REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(replace(config, score_threshold=0.7), REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     runs = _evaluation_runs(training_run_id)
     assert sorted(r.data.params["score_threshold"] for r in runs) == ["0.5", "0.7"]  # today's bug, gone
