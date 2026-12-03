@@ -493,6 +493,7 @@ def test_training_mlflow_run_file_must_differ_from_other_outputs(make_manager) -
     with pytest.raises(CustomException, match="must all be different"):
         make_manager(broken).get_model_training_config()
 
+
 REGISTRY_BLOCK = """registry:
   model_name: gun-detector
 """

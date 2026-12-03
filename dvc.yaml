@@ -102,8 +102,10 @@ stages:
       - src/object_detection_with_fasterrcnn/utils/common.py
     params:
       - model_evaluation
+      - registry
       - config/config.yaml:
           - model_evaluation
+          - registry
     outs:
       - artifacts/model_evaluation/predictions.json
       - artifacts/model_evaluation/visualizations
