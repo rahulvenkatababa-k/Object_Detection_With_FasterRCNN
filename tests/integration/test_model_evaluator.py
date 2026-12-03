@@ -191,32 +191,66 @@ def test_failed_gate_still_logs_artifacts(tmp_path: Path, recording_tracker) -> 
     assert str(config.visualizations_dir) in logged_paths  # the images that explain the failure
 
 
-@pytest.mark.slow
-def test_tracked_evaluation_reopens_training_run(tmp_path: Path, isolated_mlflow) -> None:
-    config = _setup(tmp_path)
-
-    # simulate what the training stage leaves behind: a finished run + the run file
-    mlflow.set_experiment("test-exp")
-    with mlflow.start_run() as training_run:
-        mlflow.set_tag("stage", "training")
-    write_run_info(
-        config.mlflow_run_file,
-        RunInfo(run_id=training_run.info.run_id, experiment_id=training_run.info.experiment_id),
-    )
-
-    run_tracked_evaluation(config)
-
-    client = MlflowClient()
-    run = client.get_run(training_run.info.run_id)
-    assert run.info.status == "FINISHED"
-    assert run.data.tags["stage"] == "training"  # training's tags are untouched
-    assert run.data.tags["gate_passed"] == "true"  # evaluation added its own
-    assert "test_map_50" in run.data.metrics
-    assert len(client.search_runs([training_run.info.experiment_id])) == 1  # no new run was created
-
 
 def test_tracked_evaluation_without_run_file_fails_clearly(tmp_path: Path, isolated_mlflow) -> None:
     config = _setup(tmp_path)  # training never ran: no run file
 
     with pytest.raises(CustomException, match="not found"):
         run_tracked_evaluation(config)
+
+def _fake_training_run(config: ModelEvaluationConfig) -> str:
+    """What the training stage leaves behind: a finished run + the run file."""
+    mlflow.set_experiment("test-exp")
+    with mlflow.start_run() as run:
+        mlflow.set_tag("stage", "training")
+    write_run_info(config.mlflow_run_file, RunInfo(run_id=run.info.run_id, experiment_id=run.info.experiment_id))
+    return run.info.run_id
+
+
+def _evaluation_runs(training_run_id: str) -> list:
+    client = MlflowClient()
+    experiment_id = client.get_run(training_run_id).info.experiment_id
+    return client.search_runs([experiment_id], filter_string=f"tags.training_run_id = '{training_run_id}'")
+
+
+@pytest.mark.slow
+def test_tracked_evaluation_creates_linked_run(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+    training_run_id = _fake_training_run(config)
+
+    run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    training = MlflowClient().get_run(training_run_id)
+    assert not any(name.startswith("test_") for name in training.data.metrics)  # training run untouched
+
+    [evaluation] = _evaluation_runs(training_run_id)  # exactly one linked run
+    assert evaluation.info.run_id != training_run_id
+    assert evaluation.info.status == "FINISHED"
+    assert evaluation.data.tags["stage"] == "evaluation"
+    assert {"git_commit", "git_state", "dvc_lock_hash"} <= set(evaluation.data.tags)
+    assert "test_map_50" in evaluation.data.metrics
+
+
+@pytest.mark.slow
+def test_reevaluation_with_new_threshold_keeps_both_runs(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+    training_run_id = _fake_training_run(config)
+
+    run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(replace(config, score_threshold=0.7), dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    runs = _evaluation_runs(training_run_id)
+    assert sorted(r.data.params["score_threshold"] for r in runs) == ["0.5", "0.7"]  # today's bug, gone
+    assert all(r.info.status == "FINISHED" for r in runs)
+
+
+@pytest.mark.slow
+def test_failed_gate_fails_only_the_evaluation_run(tmp_path: Path, isolated_mlflow) -> None:
+    config = replace(_setup(tmp_path), min_map_50=1.0)
+    training_run_id = _fake_training_run(config)
+
+    with pytest.raises(CustomException, match="quality gate"):
+        run_tracked_evaluation(config, dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    assert MlflowClient().get_run(training_run_id).info.status == "FINISHED"
+    assert [r.info.status for r in _evaluation_runs(training_run_id)] == ["FAILED"]
