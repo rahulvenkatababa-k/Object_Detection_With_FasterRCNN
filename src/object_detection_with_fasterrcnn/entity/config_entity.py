@@ -73,6 +73,7 @@ class ModelTrainingConfig:
     seed: int
     deterministic: bool
     augmentation: AugmentationParams
+    mlflow_run_file: Path
 
 
 @dataclass(frozen=True)
@@ -91,3 +92,15 @@ class ModelEvaluationConfig:
     num_visualizations: int
     batch_size: int
     device: str
+    mlflow_run_file: Path
+
+
+@dataclass(frozen=True)
+class TrackingConfig:
+    experiment_name: str
+
+
+@dataclass(frozen=True)
+class RegistryConfig:
+    model_name: str
+    promotion_margin: float

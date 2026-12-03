@@ -13,6 +13,7 @@ from object_detection_with_fasterrcnn.custom_exception.custom_exception import C
 from object_detection_with_fasterrcnn.entity.artifact_entity import ModelEvaluationArtifact
 from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker, NullTracker
 from object_detection_with_fasterrcnn.utils.common import write_json
 from object_detection_with_fasterrcnn.utils.detection_metrics import match_detections, precision_recall_f1
 from object_detection_with_fasterrcnn.utils.torch_utils import select_device
@@ -21,12 +22,54 @@ logger = get_logger(__name__)
 
 GREEN = (0, 200, 0)  # ground truth (BGR)
 RED = (0, 0, 255)  # predictions (BGR)
+TEST_METRIC_KEYS = (
+    "map",
+    "map_50",
+    "map_75",
+    "mar_100",
+    "precision",
+    "recall",
+    "f1",
+    "true_positives",
+    "false_positives",
+    "false_negatives",
+)
 
 
 class ModelEvaluator:
-    def __init__(self, config: ModelEvaluationConfig) -> None:
+    def __init__(self, config: ModelEvaluationConfig, tracker: ExperimentTracker | None = None) -> None:
         self.config = config
         self.device = select_device(config.device)
+        self.tracker = tracker
+        if self.tracker is None:
+            self.tracker = NullTracker()
+
+    def _log_to_tracker(self, metrics: dict[str, Any], failures: list[str]) -> None:
+        c = self.config
+        passed = not failures
+
+        self.tracker.log_params(
+            {
+                "score_threshold": c.score_threshold,
+                "iou_threshold": c.iou_threshold,
+                "min_map_50": c.min_map_50,
+                "min_recall": c.min_recall,
+            }
+        )
+
+        for key in TEST_METRIC_KEYS:
+            self.tracker.log_metric(f"test_{key}", float(metrics[key]))
+        self.tracker.log_metric("gate_passed", 1.0 if passed else 0.0)
+
+        self.tracker.set_tags(
+            {
+                "gate_passed": "true" if passed else "false",
+                "gate_failures": "; ".join(failures) if failures else "none",
+            }
+        )
+        self.tracker.log_artifact(c.metrics_file, artifact_path="evaluation")
+        self.tracker.log_artifact(c.predictions_file, artifact_path="evaluation")
+        self.tracker.log_artifacts(c.visualizations_dir, artifact_path="evaluation/visualizations")
 
     @torch.inference_mode()
     def _predict(self, model: torch.nn.Module, loader: DataLoader) -> list[dict[str, Any]]:
@@ -160,6 +203,7 @@ class ModelEvaluator:
         write_json(c.predictions_file, self._predictions_payload(dataset, results))
         self._save_visualizations(dataset, results)
         write_json(c.metrics_file, metrics)
+        self._log_to_tracker(metrics, failures)
 
         logger.info(
             f"Test mAP {metrics['map']:.4f} | mAP@0.5 {metrics['map_50']:.4f} | "

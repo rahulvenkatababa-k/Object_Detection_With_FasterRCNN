@@ -34,6 +34,7 @@ train = [
 dev = [
     "ipykernel>=7.4.0",
     "ipywidgets>=8.1.9",
+    "mlflow>=3.18.0",
     "pytest>=9.2.0",
     "ruff>=0.17.6",
 ]

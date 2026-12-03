@@ -1,0 +1,5 @@
+{
+  "yaml.schemas": {
+    "kubernetes": "deploy/k8s/**/*.yaml"
+  }
+}

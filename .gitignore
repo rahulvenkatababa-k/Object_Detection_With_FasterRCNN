@@ -236,3 +236,11 @@ __marimo__/
 
 #Tensorboard logs
 tensorboard_logs/*
+
+# Local MLflow tracking data (anywhere in the repo)
+mlruns/
+mlflow.db
+
+# Scratch files from notebooks
+notebooks/notes.txt
+notebooks/sample_dir/
