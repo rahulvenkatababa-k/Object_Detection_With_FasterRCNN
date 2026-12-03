@@ -30,7 +30,6 @@ def run_tracked_training(
     dvc_lock_path: Path = ROOT_DIR / "dvc.lock",
 ) -> ModelTrainingArtifact:
     tracking_uri = require_tracking_uri()
-    mlflow.set_tracking_uri(tracking_uri)
     logger.info(f"The experiment is getting tracked at {tracking_uri}")
     mlflow.set_experiment(tracking.experiment_name)
     with mlflow.start_run() as run:
