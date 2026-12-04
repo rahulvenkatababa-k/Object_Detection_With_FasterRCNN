@@ -241,7 +241,7 @@ def test_reevaluation_with_new_threshold_keeps_both_runs(tmp_path: Path, isolate
     training_run_id = _fake_training_run(config)
 
     run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
-    run_tracked_evaluation(replace(config, score_threshold=0.7),REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(replace(config, score_threshold=0.7), REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     runs = _evaluation_runs(training_run_id)
     assert sorted(r.data.params["score_threshold"] for r in runs) == ["0.5", "0.7"]  # today's bug, gone
@@ -283,8 +283,10 @@ def test_first_passing_model_becomes_champion(tmp_path: Path, isolated_mlflow) -
 def test_weaker_model_is_registered_but_not_promoted(tmp_path: Path, isolated_mlflow) -> None:
     config = _setup(tmp_path)
     training_run_id = _fake_training_run(config)
+    with mlflow.start_run() as other_training:  # a different, stronger model
+        mlflow.log_artifact(str(config.model_file), artifact_path="model")
     registrar = ModelRegistrar(REGISTRY.model_name)
-    strong = registrar.register(training_run_id, evaluation_run_id="manual", test_map_50=0.99)
+    strong = registrar.register(other_training.info.run_id, evaluation_run_id="manual", test_map_50=0.99)
     registrar.promote(strong)
 
     run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")  # random weights: far below 0.99
@@ -305,3 +307,20 @@ def test_failed_gate_registers_nothing(tmp_path: Path, isolated_mlflow) -> None:
         run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
 
     assert len(MlflowClient().search_model_versions(f"name = '{REGISTRY.model_name}'")) == 0
+
+
+@pytest.mark.slow
+def test_reevaluation_reuses_existing_version(tmp_path: Path, isolated_mlflow) -> None:
+    config = _setup(tmp_path)
+    training_run_id = _fake_training_run(config)
+
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+    run_tracked_evaluation(config, REGISTRY, dvc_lock_path=tmp_path / "no_dvc.lock")
+
+    versions = MlflowClient().search_model_versions(f"name = '{REGISTRY.model_name}'")
+    assert len(versions) == 1  # one model artifact, one version
+
+    runs = _evaluation_runs(training_run_id)
+    assert len(runs) == 2  # but both evaluations kept, as runs
+    assert sorted(r.data.tags["reused_existing_version"] for r in runs) == ["false", "true"]
+    assert {r.data.tags["registered_version"] for r in runs} == {"1"}

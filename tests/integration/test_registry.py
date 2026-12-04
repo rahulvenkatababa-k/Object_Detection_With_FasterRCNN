@@ -113,3 +113,31 @@ def test_rollback_is_just_moving_the_alias(training_run_id: str) -> None:
     registrar.promote(v1)  # roll back
 
     assert registrar.champion_score() == 0.80
+
+
+def test_find_version_none_when_not_registered(training_run_id: str) -> None:
+    assert ModelRegistrar(NAME).find_version(training_run_id) is None
+
+
+def test_find_version_returns_existing(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    version = registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.9)
+
+    assert registrar.find_version(training_run_id) == version
+
+
+def test_find_version_ignores_other_training_runs(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.9)
+    with mlflow.start_run() as other:
+        pass
+
+    assert registrar.find_version(other.info.run_id) is None
+
+
+def test_find_version_prefers_original_when_duplicated(training_run_id: str) -> None:
+    registrar = ModelRegistrar(NAME)
+    first = registrar.register(training_run_id, evaluation_run_id="eval-1", test_map_50=0.9)
+    registrar.register(training_run_id, evaluation_run_id="eval-2", test_map_50=0.9)  # legacy duplicate
+
+    assert registrar.find_version(training_run_id) == first
