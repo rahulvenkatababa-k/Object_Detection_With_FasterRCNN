@@ -1,0 +1,4 @@
+[core]
+    remote = origin
+['remote "origin"']
+    url = https://dagshub.com/rahulvenkatababa-k/Object_Detection_With_FasterRCNN.dvc

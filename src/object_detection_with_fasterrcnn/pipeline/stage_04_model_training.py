@@ -18,6 +18,7 @@ from object_detection_with_fasterrcnn.tracking.run_context import (
     require_tracking_uri,
 )
 from object_detection_with_fasterrcnn.tracking.run_info import RunInfo, write_run_info
+from object_detection_with_fasterrcnn.utils.env import load_env_file
 
 logger = get_logger(__name__)
 STAGE_NAME = "Model Training"
@@ -56,6 +57,7 @@ class ModelTrainingPipeline:
 
 if __name__ == "__main__":  # required on Windows: DataLoader workers re-import this module
     setup_logging()
+    load_env_file()
     logger.info(f">>>>> Stage '{STAGE_NAME}' started <<<<<")
     try:
         artifact = ModelTrainingPipeline().run()
