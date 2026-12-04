@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
 from PIL import Image
@@ -34,3 +35,18 @@ def image_to_tensor(image: np.ndarray) -> torch.Tensor:
         raise CustomException(f"Expected a uint8 HxWx3 image, got dtype={image.dtype}, shape={image.shape}")
     # ascontiguousarray: flipped arrays have negative strides, which torch.from_numpy rejects
     return torch.from_numpy(np.ascontiguousarray(image)).permute(2, 0, 1).float().div_(255.0)
+
+
+class InvalidImageError(CustomException):
+    """The input is not decodable image: the callers fault not ours..."""
+
+
+def decode_image_bytes(data: bytes) -> np.ndarray:
+    if not data:
+        raise InvalidImageError(f"Can not decode empty image byte buffer: {len(data)!r} bytes")
+    buffer = np.frombuffer(data, dtype=np.uint8)
+    img = cv2.imdecode(buffer, cv2.IMREAD_COLOR)
+    if img is None:
+        raise InvalidImageError(f"Input bytes cannot be decoded into a valid image: {len(data)!r} bytes")
+    rgb = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
+    return rgb
