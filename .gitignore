@@ -243,4 +243,5 @@ mlflow.db
 
 # Scratch files from notebooks
 notebooks/notes.txt
-notebooks/sample_dir/test_pictures/
+notebooks/sample_dir/
+test_pictures/
