@@ -1,3 +1,4 @@
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -10,15 +11,40 @@ from object_detection_with_fasterrcnn.api.metrics import CONTENT_TYPE_LATEST, Ap
 from object_detection_with_fasterrcnn.api.schemas import DetectionOut, PredictionResponse
 from object_detection_with_fasterrcnn.api.settings import DEFAULT_MAX_IMAGE_PIXELS, DEFAULT_MAX_UPLOAD_BYTES
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
+from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.utils.image_utils import (
     ImageTooLargeError,
     InvalidImageError,
     check_image_pixels,
     decode_image_bytes,
 )
+from object_detection_with_fasterrcnn.utils.request_context import clean_request_id, request_id_var
 
 ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png"}
 KNOWN_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"}
+REQUEST_ID_HEADER = "X-Request-ID"
+
+# Probes (every few seconds) and scrapes (every 15 s) would flood the logs; they're still counted in metrics.
+QUIET_PATHS = {"/health", "/ready", "/metrics"}
+
+access_logger = get_logger("object_detection_with_fasterrcnn.api.access")
+
+
+def _log_access(request: Request, status: int, seconds: float, exc_info: bool = False) -> None:
+    """One structured line per request. Raw method/path are fine in logs (unlike metric labels)."""
+    duration_ms = round(seconds * 1000, 1)
+    level = logging.ERROR if status >= 500 else logging.INFO
+    access_logger.log(
+        level,
+        f"{request.method} {request.url.path} -> {status} in {duration_ms:.0f} ms",
+        extra={
+            "method": request.method,
+            "path": request.url.path,
+            "status": status,
+            "duration_ms": duration_ms,
+        },
+        exc_info=exc_info,
+    )
 
 
 def create_app(
@@ -79,7 +105,7 @@ def create_app(
 
         image_height, image_width = image.shape[:2]
         detections = [DetectionOut(box=list(item.box), score=item.score) for item in raw_detections]
-        metrics.predictions.inc()
+        metrics.predictions.inc()  # "the till": only after a successful prediction
         metrics.detections.inc(len(detections))
         return PredictionResponse(
             detections=detections,
@@ -89,20 +115,35 @@ def create_app(
             image_width=image_width,
         )
 
+    # Built AFTER all routes are defined, so every real path is in the set.
     known_paths = {route.path for route in app.routes if hasattr(route, "path")}
 
     @app.middleware("http")
     async def observe_requests(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
-        start = time.perf_counter()
-        path = request.url.path if request.url.path in known_paths else "other"
-        method = request.method if request.method in KNOWN_METHODS else "other"
+        """Request ID + metrics + access log for every request, including 404s and crashes."""
+        request_id = clean_request_id(request.headers.get(REQUEST_ID_HEADER))
+        token = request_id_var.set(request_id)
+        try:  # everything below runs WITH the request ID set
+            start = time.perf_counter()
+            # Metric labels: only small fixed sets (cardinality). Logs below use the raw values.
+            path_label = request.url.path if request.url.path in known_paths else "other"
+            method_label = request.method if request.method in KNOWN_METHODS else "other"
 
-        try:
-            response = await call_next(request)
-        except Exception:
-            metrics.observe_request(method, path, 500, time.perf_counter() - start)
-            raise
-        metrics.observe_request(method, path, response.status_code, time.perf_counter() - start)
-        return response
+            try:
+                response = await call_next(request)
+            except Exception:
+                seconds = time.perf_counter() - start
+                metrics.observe_request(method_label, path_label, 500, seconds)
+                _log_access(request, 500, seconds, exc_info=True)  # always log crashes, with traceback
+                raise
+
+            seconds = time.perf_counter() - start
+            metrics.observe_request(method_label, path_label, response.status_code, seconds)
+            if request.url.path not in QUIET_PATHS:
+                _log_access(request, response.status_code, seconds)
+            response.headers[REQUEST_ID_HEADER] = request_id
+            return response
+        finally:
+            request_id_var.reset(token)  # last: nothing after this may log for this request
 
     return app
