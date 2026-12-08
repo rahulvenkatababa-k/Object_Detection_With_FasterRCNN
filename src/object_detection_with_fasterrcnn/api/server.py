@@ -1,20 +1,20 @@
 import time
 
-from dotenv import load_dotenv
 from fastapi import FastAPI
 
 from object_detection_with_fasterrcnn.api.main import create_app
 from object_detection_with_fasterrcnn.api.settings import ApiSettings, read_max_upload_bytes
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
+from object_detection_with_fasterrcnn.utils.env import load_env_file
 
 logger = get_logger(__name__)
 
 
 def build_predictor() -> Predictor:
     """Runs at startup (inside the lifespan), never at import."""
-    load_dotenv(override=False)
     setup_logging()
+    load_env_file()
     settings = ApiSettings.from_env()
 
     start = time.perf_counter()
@@ -26,8 +26,13 @@ def build_predictor() -> Predictor:
     seconds = time.perf_counter() - start
 
     logger.info(
-        f"Model loaded from {settings.model_path} on {settings.device} "
-        f"(threshold={settings.score_threshold}) in {seconds:.1f}s"
+        "Model loaded",
+        extra={
+            "model_path": str(settings.model_path),
+            "device": settings.device,
+            "score_threshold": settings.score_threshold,
+            "load_seconds": round(seconds, 2),
+        },
     )
     return predictor
 
