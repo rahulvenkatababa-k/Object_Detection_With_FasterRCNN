@@ -23,8 +23,8 @@ concurrency:
 env:
   API_IMAGE: ghcr.io/${{ github.repository_owner }}/gun-detector-api
   UI_IMAGE: ghcr.io/${{ github.repository_owner }}/gun-detector-ui
-  TRIVY_IMAGE: aquasec/trivy@sha256:<digest-from-step-2>
-
+  TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
+  
 jobs:
   release:
     name: Build, scan, deploy-test, push
