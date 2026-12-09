@@ -53,7 +53,7 @@ USER app
 EXPOSE 8080
 
 # Docker-level health
-HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --start-interval=3s --retries=3 \
     CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/ready', timeout=3)"]
 
 CMD ["uvicorn", "object_detection_with_fasterrcnn.api.server:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]

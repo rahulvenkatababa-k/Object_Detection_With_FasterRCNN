@@ -38,6 +38,7 @@ def _parse_float(raw: object, source_label: str) -> float:
         raise CustomException(f"{source_label} must be a number, got {raw!r}")
     return value
 
+
 def _threshold_from_model_info(model_path: Path) -> float:
     info_path = model_path.parent / MODEL_INFO_FILENAME
     if not info_path.is_file():

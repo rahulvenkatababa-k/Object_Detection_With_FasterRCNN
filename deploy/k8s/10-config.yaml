@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: gun-detector-api-config
+  namespace: gun-detection
+data:
+  LOG_FORMAT: "json"
+  DEVICE: "cpu"
+  OMP_NUM_THREADS: "4"
