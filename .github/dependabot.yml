@@ -1,0 +1,23 @@
+version: 2
+updates:
+  - package-ecosystem: "github-actions"   # the actions in .github/workflows (understands SHA pins)
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions:
+        patterns: ["*"]                   # one PR for all action updates
+
+  - package-ecosystem: "uv"               # pyproject.toml + uv.lock
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: ["minor", "patch"]  # batch the low-risk updates; majors get their own PR
+
+  - package-ecosystem: "docker"           # base image digests in docker/*.Dockerfile
+    directory: "/docker"
+    schedule:
+      interval: "weekly"

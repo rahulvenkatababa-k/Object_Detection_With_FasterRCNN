@@ -21,7 +21,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
 
       - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d
         with:
@@ -38,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
 
       - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d
         with:
@@ -55,3 +55,51 @@ jobs:
         run: uv run --locked pytest -q
         env:
           NO_ALBUMENTATIONS_UPDATE: "1"
+
+  security:
+    name: Security (pip-audit, gitleaks)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read         # gitleaks reads the PR's commit list
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: 0          # full history, so gitleaks can scan every commit
+
+      - name: Scan commits for secrets
+        # The gitleaks binary in its official image: no Node.js runtime, pinned by digest.
+        run: >
+          docker run --rm
+          --user "$(id -u):$(id -g)"
+          -v "${{ github.workspace }}:/repo"
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --verbose
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"   # read-only token: report in the log, don't comment
+
+      - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d # v10.0.0
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install dependencies
+        run: uv sync --locked
+
+            # PYSEC-2026-2447 / CVE-2025-69872: diskcache <= 5.6.3 unsafe pickle; no fixed release on PyPI yet.
+      # Accepted: diskcache comes only via the training toolchain (dvc), never the serving images
+      # (see tests/unit/test_import_boundaries.py); exploiting it needs write access to our local cache dir.
+      # Re-check when a fixed diskcache is released (Dependabot will propose it).
+      - name: Audit dependencies for known vulnerabilities
+        run: uv run --with pip-audit pip-audit --skip-editable --ignore-vuln PYSEC-2026-2447
+      
+      # torch/torchvision come from PyTorch's index as "+cpu" builds, invisible to the step above.
+      # Advisories are per upstream version, so audit the same versions without the "+cpu" suffix.
+      - name: Audit torch and torchvision
+        run: |
+          uv pip freeze | grep -E '^(torch|torchvision)==' | sed 's/+.*//' > torch-requirements.txt
+          cat torch-requirements.txt
+          uv run --with pip-audit pip-audit --requirement torch-requirements.txt --no-deps --disable-pip
