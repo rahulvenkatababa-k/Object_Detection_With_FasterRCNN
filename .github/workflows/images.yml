@@ -132,9 +132,14 @@ jobs:
       - name: Cluster diagnostics (only on failure)
         if: failure()
         run: |
-          kubectl get pods -A || true
-          kubectl -n gun-detection describe pods || true
+          df -h / || true
+          kubectl get nodes -o wide || true
+          kubectl describe nodes | grep -A 8 "Conditions:" || true
+          kubectl -n gun-detection get pods -o wide || true
+          kubectl -n gun-detection get events --sort-by=.lastTimestamp || true
+          kubectl -n gun-detection describe pods -l app.kubernetes.io/component=api || true
           kubectl -n gun-detection logs -l app.kubernetes.io/component=api --tail 100 || true
+          kubectl -n gun-detection logs -l app.kubernetes.io/component=api --tail 100 --previous || true
 
       # 5. Push only from main (or a manual run), and only after every gate above passed
       - name: Push images to GHCR
