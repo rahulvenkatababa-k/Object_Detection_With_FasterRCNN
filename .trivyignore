@@ -1,0 +1,3 @@
+# Trivy: vulnerabilities explicitly accepted after review.
+# Format: one ID per line, with a comment saying why and when to re-check.
+# Keep this file in sync with the "Accepted risks" table in SECURITY.md.
