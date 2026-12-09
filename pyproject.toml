@@ -15,6 +15,7 @@ dependencies = [
     "opencv-python-headless>=5.1.0.95",
     "pillow>=13.0.0",
     "prometheus-client>=0.26.0",
+    "python-dotenv>=1.2.4",
     "python-multipart>=0.0.34",
     "pyyaml>=6.0.2",
     "torch>=2.15.0",
@@ -31,7 +32,6 @@ train = [
     "matplotlib>=3.11.2",
     "pandas>=3.1.1",
     "pycocotools>=2.0.11",
-    "python-dotenv>=1.2.4",
     "setuptools>=84.2.1",
     "torchmetrics>=1.9.0",
 ]
@@ -59,13 +59,25 @@ select = ["E", "F", "I", "UP", "B"]
 default-groups = ["dev", "train", "ui"]   # plain `uv sync` installs everything on your laptop
 
 [[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
 name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
 [tool.uv.sources]
-torch = { index = "pytorch-cu132" }
-torchvision = { index = "pytorch-cu132" }
+# Windows laptop (RTX 4060) trains on CUDA; Linux (Docker, CI, Kubernetes) serves on CPU.
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32'" },
+]
+torchvision = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux'" },
+    { index = "pytorch-cu132", marker = "sys_platform == 'win32'" },
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

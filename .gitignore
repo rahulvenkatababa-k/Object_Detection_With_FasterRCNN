@@ -244,3 +244,8 @@ mlflow.db
 # Scratch files from notebooks
 notebooks/notes.txt
 notebooks/sample_dir/
+test_pictures/
+
+# builds
+build/
+build/*

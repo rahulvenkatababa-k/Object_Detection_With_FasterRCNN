@@ -1,0 +1,13 @@
+# Allowlist: ignore everything, then add back only what the images need.
+# New files (secrets, data, scratch) are excluded automatically.
+*
+
+!pyproject.toml
+!uv.lock
+!README.md
+!src/
+!build/model/
+
+# ...but never Python caches, even inside allowed folders
+**/__pycache__
+**/*.pyc

@@ -1,4 +1,5 @@
 import importlib
+import json
 from pathlib import Path
 
 import pytest
@@ -82,3 +83,37 @@ def test_server_applies_max_upload_bytes_from_env(monkeypatch: pytest.MonkeyPatc
         response = client.post("/v1/predict", files={"file": ("x.png", b"0" * 11, "image/png")})
 
     assert response.status_code == 413
+
+
+def test_threshold_comes_from_model_info_when_env_unset(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "model_info.json").write_text(json.dumps({"score_threshold": 0.65}), encoding="utf-8")
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "best_model.pt"))
+
+    assert ApiSettings.from_env().score_threshold == 0.65
+
+
+def test_env_threshold_overrides_model_info(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    (tmp_path / "model_info.json").write_text(json.dumps({"score_threshold": 0.65}), encoding="utf-8")
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "best_model.pt"))
+    monkeypatch.setenv("SCORE_THRESHOLD", "0.8")
+
+    assert ApiSettings.from_env().score_threshold == 0.8
+
+
+def test_no_threshold_anywhere_names_both_options(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "best_model.pt"))
+
+    with pytest.raises(CustomException, match=r"SCORE_THRESHOLD.*model_info\.json"):
+        ApiSettings.from_env()
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["{not json", json.dumps({"version": "1"}), json.dumps({"score_threshold": "high"})],
+)
+def test_bad_model_info_fails_clearly(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, content: str) -> None:
+    (tmp_path / "model_info.json").write_text(content, encoding="utf-8")
+    monkeypatch.setenv("MODEL_PATH", str(tmp_path / "best_model.pt"))
+
+    with pytest.raises(CustomException, match=r"model_info\.json"):
+        ApiSettings.from_env()
