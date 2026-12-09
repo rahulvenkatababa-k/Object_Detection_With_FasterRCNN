@@ -1,0 +1,6 @@
+nginx:
+  service:
+    type: NodePort
+    nodePorts:
+      - port: 31437        # must match containerPort in cluster.yaml
+        listenerPort: 80   # the Gateway listener port

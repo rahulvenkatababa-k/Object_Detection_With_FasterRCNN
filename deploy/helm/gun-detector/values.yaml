@@ -1,10 +1,10 @@
 api:
   image:
     repository: gun-detector-api
-    tag: ""                  # empty = use Chart.appVersion
+    tag: ""                  
     pullPolicy: IfNotPresent
   replicas: 2
-  torchThreads: 4            # keep EQUAL to resources.limits.cpu (torch counts node cores, not the limit)
+  torchThreads: 4            
   logFormat: json
   resources:
     requests:
@@ -14,15 +14,15 @@ api:
       cpu: "4"
       memory: 2Gi
   probes:
-    timeoutSeconds: 3        # inference saturates the CPU; 1s would kill healthy pods under load
+    timeoutSeconds: 3        
     startup:
       periodSeconds: 2
-      failureThreshold: 30   # 60s budget; measured load time on kind: ~20-28s
+      failureThreshold: 30   
 
 ui:
   image:
     repository: gun-detector-ui
-    tag: ""
+    tag: "v2"
     pullPolicy: IfNotPresent
   replicas: 1
   resources:
@@ -32,6 +32,7 @@ ui:
     limits:
       cpu: 500m
       memory: 512Mi
+  publicUrl: "" 
 
 podSecurityContext:
   runAsNonRoot: true
@@ -46,3 +47,9 @@ containerSecurityContext:
   readOnlyRootFilesystem: true
   capabilities:
     drop: ["ALL"]
+
+gateway:
+  enabled: false          
+  name: public          
+  namespace: nginx-gateway
+  hostname: gun.localhost
