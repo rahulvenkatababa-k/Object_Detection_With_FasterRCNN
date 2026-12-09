@@ -83,7 +83,17 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      # Audits every installed package against known-vulnerability databases.
-      # --skip-editable: our own package isn't published, so there's nothing to look up.
+            # PYSEC-2026-2447 / CVE-2025-69872: diskcache <= 5.6.3 unsafe pickle; no fixed release on PyPI yet.
+      # Accepted: diskcache comes only via the training toolchain (dvc), never the serving images
+      # (see tests/unit/test_import_boundaries.py); exploiting it needs write access to our local cache dir.
+      # Re-check when a fixed diskcache is released (Dependabot will propose it).
       - name: Audit dependencies for known vulnerabilities
-        run: uv run --with pip-audit pip-audit --skip-editable
+        run: uv run --with pip-audit pip-audit --skip-editable --ignore-vuln PYSEC-2026-2447
+      
+      # torch/torchvision come from PyTorch's index as "+cpu" builds, invisible to the step above.
+      # Advisories are per upstream version, so audit the same versions without the "+cpu" suffix.
+      - name: Audit torch and torchvision
+        run: |
+          uv pip freeze | grep -E '^(torch|torchvision)==' | sed 's/+.*//' > torch-requirements.txt
+          cat torch-requirements.txt
+          uv run --with pip-audit pip-audit --requirement torch-requirements.txt --no-deps --disable-pip
