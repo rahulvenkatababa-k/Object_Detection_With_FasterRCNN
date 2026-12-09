@@ -1,0 +1,55 @@
+api:
+  image:
+    repository: gun-detector-api
+    tag: ""                  
+    pullPolicy: IfNotPresent
+  replicas: 2
+  torchThreads: 4            
+  logFormat: json
+  resources:
+    requests:
+      cpu: "1"
+      memory: 1Gi
+    limits:
+      cpu: "4"
+      memory: 2Gi
+  probes:
+    timeoutSeconds: 3        
+    startup:
+      periodSeconds: 2
+      failureThreshold: 30   
+
+ui:
+  image:
+    repository: gun-detector-ui
+    tag: "v2"
+    pullPolicy: IfNotPresent
+  replicas: 1
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+  publicUrl: "" 
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: ["ALL"]
+
+gateway:
+  enabled: false          
+  name: public          
+  namespace: nginx-gateway
+  hostname: gun.localhost

@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gun-detector
+description: Faster R-CNN Gun Detection - API (model inside) and Gradio UI
+type: application
+version: 0.3.0
+appVersion: v1
