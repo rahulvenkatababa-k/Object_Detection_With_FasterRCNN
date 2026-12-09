@@ -56,7 +56,12 @@ def _error_detail(response: httpx2.Response) -> str:
 class DetectionClient:
     def __init__(self, base_url: str, timeout: float = 30.0, transport: httpx2.BaseTransport | None = None) -> None:
         # transport is for tests (httpx2.MockTransport); production uses the real network
-        self._client = httpx2.Client(base_url=base_url.rstrip("/"), timeout=timeout, transport=transport, limits=httpx2.Limits(max_keepalive_connections=0))
+        self._client = httpx2.Client(
+            base_url=base_url.rstrip("/"),
+            timeout=timeout,
+            transport=transport,
+            limits=httpx2.Limits(max_keepalive_connections=0),
+        )
 
     def close(self) -> None:
         self._client.close()
