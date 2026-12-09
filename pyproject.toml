@@ -54,7 +54,11 @@ target-version = "py312"
 src = ["src"]                 # so your package is recognised as first-party when sorting imports
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S311", "S603", "S607"]   # asserts, deliberate randomness and subprocess calls are normal in tests
+
 [tool.uv]
 default-groups = ["dev", "train", "ui"]   # plain `uv sync` installs everything on your laptop
 
@@ -86,3 +90,4 @@ markers = ["slow: heavy tests (model forward passes); skip with -m 'not slow'"]
 [build-system]
 requires = ["uv_build>=0.13.9,<0.14.0"]
 build-backend = "uv_build"
+

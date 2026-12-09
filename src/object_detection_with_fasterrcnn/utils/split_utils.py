@@ -36,7 +36,8 @@ def split_samples(
         raise CustomException("Samples contain duplicate stems; each sample must be unique")
 
     ordered = sorted(samples, key=lambda sample: sample["stem"])  # input order must not matter
-    random.Random(seed).shuffle(ordered)  # local RNG: global random state untouched
+    # local RNG: global random state untouched
+    random.Random(seed).shuffle(ordered)  # noqa: S311
 
     n = len(ordered)
     n_test = _split_size(n, test_ratio)
