@@ -1,0 +1,25 @@
+name: gun-detection
+
+services:
+  api:
+    image: gun-detector-api:v1
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    ports:
+      - "127.0.0.1:8080:8080"
+    restart: unless-stopped
+
+  ui:
+    image: gun-detector-ui:v1
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    environment:
+      API_URL: http://api:8080
+    ports:
+      - "127.0.0.1:7860:7860"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
