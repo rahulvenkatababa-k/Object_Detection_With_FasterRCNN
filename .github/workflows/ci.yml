@@ -69,7 +69,13 @@ jobs:
           fetch-depth: 0          # full history, so gitleaks can scan every commit
 
       - name: Scan commits for secrets
-        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7
+        # The gitleaks binary in its official image: no Node.js runtime, pinned by digest.
+        run: >
+          docker run --rm
+          --user "$(id -u):$(id -g)"
+          -v "${{ github.workspace }}:/repo"
+          zricethezav/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+          git /repo --redact --verbose
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"   # read-only token: report in the log, don't comment
