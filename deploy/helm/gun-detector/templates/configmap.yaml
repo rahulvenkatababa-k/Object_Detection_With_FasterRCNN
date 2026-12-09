@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-api-config
+  labels:
+    {{- include "gun-detector.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+data:
+  LOG_FORMAT: {{ .Values.api.logFormat | quote }}
+  DEVICE: "cpu"
+  OMP_NUM_THREADS: {{ .Values.api.torchThreads | quote }}

@@ -1,0 +1,5 @@
+gateway:
+  enabled: true
+
+ui:
+  publicUrl: "http://gun.localhost:8080"

@@ -1,0 +1,9 @@
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 31437      # the Gateway's NodePort inside the node
+        hostPort: 8080            # http://gun.localhost:8000 on your laptop
+        listenAddress: "127.0.0.1"  # this laptop only, not your Wi-Fi network
+        protocol: TCP
