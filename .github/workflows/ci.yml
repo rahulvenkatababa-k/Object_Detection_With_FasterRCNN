@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  pull_request:              # every PR, whatever branch it targets
+  push:
+    branches: [main]         # and after every merge
+  workflow_dispatch:         # a "Run workflow" button in the Actions tab
+
+# Least privilege: this workflow can only READ the repository.
+permissions:
+  contents: read
+
+# A newer push to the same PR/branch cancels the older, now-outdated run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d
+        with:
+          version: "0.13.9"            # same uv as your laptop and the Dockerfiles
+
+      # Ruff runs on its own; keep this version equal to the one in uv.lock
+      - name: Ruff check
+        run: uvx ruff@0.17.6 check .
+      - name: Ruff format check
+        run: uvx ruff@0.17.6 format --check .
+
+  test:
+    name: Tests (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: astral-sh/setup-uv@ae62891fec2bb8e7d6c99fc78c9fec3a63790f8d
+        with:
+          version: "0.13.9"
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"   # new cache only when the lockfile changes
+
+      # Linux runner -> pyproject's markers pick CPU torch (no CUDA download).
+      # --locked: fail if pyproject.toml and uv.lock disagree.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      - name: Run tests
+        run: uv run --locked pytest -q
+        env:
+          NO_ALBUMENTATIONS_UPDATE: "1"
