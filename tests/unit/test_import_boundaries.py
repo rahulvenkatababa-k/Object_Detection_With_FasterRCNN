@@ -5,8 +5,18 @@ import subprocess
 import sys
 
 TRAIN_AND_DEV_ONLY = {
-    "albumentations", "dvc", "gradio", "httpx2", "IPython", "kagglehub",
-    "matplotlib", "mlflow", "pandas", "pycocotools", "pytest", "torchmetrics",
+    "albumentations",
+    "dvc",
+    "gradio",
+    "httpx2",
+    "IPython",
+    "kagglehub",
+    "matplotlib",
+    "mlflow",
+    "pandas",
+    "pycocotools",
+    "pytest",
+    "torchmetrics",
 }
 MODEL_STACK = {"cv2", "torch", "torchvision"}
 

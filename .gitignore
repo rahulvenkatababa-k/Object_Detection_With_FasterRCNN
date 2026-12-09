@@ -245,3 +245,7 @@ mlflow.db
 notebooks/notes.txt
 notebooks/sample_dir/
 test_pictures/
+
+# builds
+build/
+build/*
