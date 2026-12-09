@@ -31,6 +31,11 @@ spec:
               value: "http://{{ .Release.Name }}-api:8080"   # the API Service from this same release
             - name: LOG_FORMAT
               value: json
+            {{- with .Values.ui.publicUrl }}
+            - name: GRADIO_ROOT_PATH       # the URL users reach the UI at; Gradio builds file links from it
+              value: {{ . | quote }}
+            {{- end }}
+
           resources:
             {{- toYaml .Values.ui.resources | nindent 12 }}
           startupProbe:
