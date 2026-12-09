@@ -21,7 +21,7 @@ CODE_PATHS: tuple[str, ...] = (
 
 def get_git_commit() -> str:
     try:
-        result = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)
+        result = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True)  # noqa: S607
         sha = result.stdout.strip()
     except (FileNotFoundError, subprocess.CalledProcessError):
         return "unknown"
@@ -33,7 +33,7 @@ def get_git_state(paths: Sequence[str] | None = None) -> str:
     if paths is not None:
         cmd.extend(["--", *paths])
     try:
-        result = subprocess.run(cmd, capture_output=True, text=True, check=True)
+        result = subprocess.run(cmd, capture_output=True, text=True, check=True)  # noqa: S603
     except (FileNotFoundError, subprocess.CalledProcessError):
         return "unknown"
     return "dirty" if result.stdout.strip() else "clean"
