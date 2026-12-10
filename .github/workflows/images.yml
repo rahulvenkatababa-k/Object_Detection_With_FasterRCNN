@@ -28,6 +28,7 @@ env:
 jobs:
   release:
     name: Build, scan, deploy-test, push
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository    
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -118,9 +119,9 @@ jobs:
           kind load docker-image "$UI_IMAGE:$SHA_TAG" --name ci
           helm install gun-detector deploy/helm/gun-detector \
             --namespace gun-detection --create-namespace \
+            -f deploy/ci/values-ci.yaml \
             --set api.image.repository="$API_IMAGE" --set api.image.tag="$SHA_TAG" \
             --set ui.image.repository="$UI_IMAGE" --set ui.image.tag="$SHA_TAG" \
-            --set api.replicas=1 \
             --wait --timeout 6m
           kubectl -n gun-detection port-forward svc/gun-detector-api 18080:8080 &
           curl --fail --silent --show-error --retry 15 --retry-delay 2 --retry-all-errors \
