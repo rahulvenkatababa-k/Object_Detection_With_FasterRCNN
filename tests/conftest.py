@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-
+import mlflow.tracking.fluent
 
 class RecordingTracker:
     """Fake ExperimentTracker for tests: remembers every call, logs nothing anywhere."""
@@ -51,4 +51,11 @@ def isolated_mlflow(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}")
+    monkeypatch.setattr(mlflow.tracking.fluent, "_active_experiment_id", None)
+    # Earlier tests can leave these in os.environ (load_env_file() reading .env, or
+    # mlflow.set_experiment()). MLflow reads them BEFORE anything else, so a fresh
+    # database (which only has experiment 0) would be asked for an experiment that isn't there.
+    monkeypatch.delenv("MLFLOW_EXPERIMENT_ID", raising=False)
+    monkeypatch.delenv("MLFLOW_EXPERIMENT_NAME", raising=False)
+    monkeypatch.setattr(mlflow.tracking.fluent, "_active_experiment_id", None)
     return tmp_path

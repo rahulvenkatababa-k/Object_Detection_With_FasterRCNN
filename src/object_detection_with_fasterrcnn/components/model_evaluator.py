@@ -16,6 +16,7 @@ from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker, NullTracker
 from object_detection_with_fasterrcnn.utils.common import write_json
 from object_detection_with_fasterrcnn.utils.detection_metrics import match_detections, precision_recall_f1
+from object_detection_with_fasterrcnn.utils.low_light import DARK_BLUR_SIGMA, DARK_BRIGHTNESS, DarkenedDataset
 from object_detection_with_fasterrcnn.utils.torch_utils import select_device
 
 logger = get_logger(__name__)
@@ -34,6 +35,8 @@ TEST_METRIC_KEYS = (
     "false_positives",
     "false_negatives",
 )
+# The same test images as night cameras would see them: one overall number hides this failure.
+DARK_METRIC_KEYS = ("map", "map_50", "precision", "recall", "f1", "false_negatives")
 
 
 class ModelEvaluator:
@@ -54,11 +57,15 @@ class ModelEvaluator:
                 "iou_threshold": c.iou_threshold,
                 "min_map_50": c.min_map_50,
                 "min_recall": c.min_recall,
+                "dark_brightness": metrics["dark"]["brightness"],
+                "dark_blur_sigma": metrics["dark"]["blur_sigma"],
             }
         )
 
         for key in TEST_METRIC_KEYS:
             self.tracker.log_metric(f"test_{key}", float(metrics[key]))
+        for key in DARK_METRIC_KEYS:
+            self.tracker.log_metric(f"test_dark_{key}", float(metrics["dark"][key]))
         self.tracker.log_metric("gate_passed", 1.0 if passed else 0.0)
 
         self.tracker.set_tags(
@@ -117,6 +124,19 @@ class ModelEvaluator:
             "true_positives": totals["tp"],
             "false_positives": totals["fp"],
             "false_negatives": totals["fn"],
+        }
+
+    def _evaluate_dark_slice(self, model: torch.nn.Module, dataset: GunDetectionDataset) -> dict[str, Any]:
+        """Same images, same boxes, same metric code; only the pixels are darker and blurred."""
+        dark = DarkenedDataset(dataset, DARK_BRIGHTNESS, DARK_BLUR_SIGMA)
+        loader = DataLoader(dark, batch_size=self.config.batch_size, shuffle=False, collate_fn=detection_collate)
+        results = self._predict(model, loader)
+        computed = {**self._compute_map(results), **self._compute_operating_point(results)}
+        return {
+            **{key: computed[key] for key in DARK_METRIC_KEYS},
+            "brightness": DARK_BRIGHTNESS,
+            "blur_sigma": DARK_BLUR_SIGMA,
+            "images_with_no_detection": sum(1 for r in results if r["tp"] + r["fp"] == 0),
         }
 
     def _quality_gate(self, metrics: dict[str, Any]) -> list[str]:
@@ -194,6 +214,7 @@ class ModelEvaluator:
             "num_images": len(results),
             "num_gt_boxes": sum(len(r["gt_boxes"]) for r in results),
             "model_epoch": metadata.get("epoch"),
+            "dark": self._evaluate_dark_slice(model, dataset),  # measured, not gated (yet)
         }
         failures = self._quality_gate(metrics)
         metrics["passed"] = not failures
@@ -205,10 +226,15 @@ class ModelEvaluator:
         write_json(c.metrics_file, metrics)
         self._log_to_tracker(metrics, failures)
 
+        dark = metrics["dark"]
         logger.info(
             f"Test mAP {metrics['map']:.4f} | mAP@0.5 {metrics['map_50']:.4f} | "
             f"P {metrics['precision']:.3f} R {metrics['recall']:.3f} F1 {metrics['f1']:.3f} "
             f"@ score>={c.score_threshold}"
+        )
+        logger.info(
+            f"Dark slice (x{dark['brightness']}, blur {dark['blur_sigma']}): mAP@0.5 {dark['map_50']:.4f} | "
+            f"R {dark['recall']:.3f} | images with no detection: {dark['images_with_no_detection']}/{len(results)}"
         )
         if failures:
             message = f"Model failed the quality gate: {'; '.join(failures)}. See {c.metrics_file}"
@@ -223,4 +249,5 @@ class ModelEvaluator:
             map_50=metrics["map_50"],
             precision=metrics["precision"],
             recall=metrics["recall"],
+            dark_map_50=metrics["dark"]["map_50"],
         )

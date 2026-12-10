@@ -1,0 +1,76 @@
+{{- if .Values.drift.enabled }}
+{{- range .Values.drift.checks }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $.Release.Name }}-drift-{{ .name }}
+  labels:
+    {{- include "gun-detector.labels" $ | nindent 4 }}
+    app.kubernetes.io/component: drift
+spec:
+  schedule: {{ .schedule | quote }}
+  timeZone: "Etc/UTC"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 300
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 900
+      ttlSecondsAfterFinished: 86400
+      template:
+        metadata:
+          labels:
+            {{- include "gun-detector.selectorLabels" $ | nindent 12 }}
+            app.kubernetes.io/component: drift
+        spec:
+          restartPolicy: Never
+          securityContext:
+            {{- toYaml $.Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: drift
+              image: "{{ $.Values.drift.image.repository }}:{{ $.Values.drift.image.tag }}"
+              imagePullPolicy: {{ $.Values.drift.image.pullPolicy }}
+              args:
+                - "--hours"
+                - "{{ .hours }}"
+                - "--window-name"
+                - "{{ .hours }}h"
+                - "--min-current-rows"
+                - "{{ .minCurrentRows }}"
+              env:
+                - name: LOKI_URL
+                  value: {{ $.Values.drift.lokiUrl | quote }}
+                - name: PUSHGATEWAY_URL
+                  value: {{ $.Values.drift.pushgatewayUrl | quote }}
+                - name: MODEL_NAME
+                  value: {{ $.Values.drift.modelName | quote }}
+                - name: DRIFT_EXPERIMENT
+                  value: {{ $.Values.drift.experiment | quote }}
+                - name: GIT_PYTHON_REFRESH
+                  value: "quiet"   # no git in the image; MLflow just skips the commit info
+                {{- range list "MLFLOW_TRACKING_URI" "MLFLOW_TRACKING_USERNAME" "MLFLOW_TRACKING_PASSWORD" }}
+                - name: {{ . }}
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ $.Values.drift.mlflowSecret }}
+                      key: {{ . }}
+                {{- end }}
+              resources:
+                {{- toYaml $.Values.drift.resources | nindent 16 }}
+              securityContext:
+                {{- toYaml $.Values.containerSecurityContext | nindent 16 }}
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: logs
+                  mountPath: /app/logs
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: logs
+              emptyDir: {}
+{{- end }}
+{{- end }}

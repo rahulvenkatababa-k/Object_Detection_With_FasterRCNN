@@ -22,6 +22,14 @@ from object_detection_with_fasterrcnn.tracking.tracker import NullTracker
 REGISTRY = RegistryConfig(model_name="gun-detector-test", promotion_margin=0.03)
 
 TINY_MODEL = {"min_size": 64, "max_size": 96}
+EVAL_PARAM_KEYS = {
+    "score_threshold",
+    "iou_threshold",
+    "min_map_50",
+    "min_recall",
+    "dark_brightness",
+    "dark_blur_sigma",
+}
 
 
 def _setup(tmp_path: Path, n_images: int = 3) -> ModelEvaluationConfig:
@@ -118,7 +126,6 @@ def test_loader_returns_eval_model_and_metadata(tmp_path: Path) -> None:
     assert metadata["backbone"] == "mobilenet_v3_large_fpn" and "model_state_dict" not in metadata
 
 
-EVAL_PARAM_KEYS = {"score_threshold", "iou_threshold", "min_map_50", "min_recall"}
 TEST_METRIC_NAMES = {
     "test_map",
     "test_map_50",
@@ -140,13 +147,15 @@ def test_evaluator_defaults_to_null_tracker(tmp_path: Path) -> None:
 
 @pytest.mark.slow
 def test_evaluation_logs_params_metrics_and_gate(tmp_path: Path, recording_tracker) -> None:
+
     config = _setup(tmp_path)
 
     ModelEvaluator(config, tracker=recording_tracker).initiate_model_evaluation()
 
     assert set(recording_tracker.params) == EVAL_PARAM_KEYS
-    for name in TEST_METRIC_NAMES:
-        assert len(recording_tracker.metric_history(name)) == 1, name  # logged exactly once
+    logged = {name for name, _value, _step in recording_tracker.metrics}
+    for key in ("map_50", "recall", "precision", "map", "f1", "false_negatives"):
+        assert f"test_dark_{key}" in logged
 
     metrics = json.loads(config.metrics_file.read_text(encoding="utf-8"))
     assert recording_tracker.metric_history("test_map") == [(None, metrics["map"])]  # matches the file

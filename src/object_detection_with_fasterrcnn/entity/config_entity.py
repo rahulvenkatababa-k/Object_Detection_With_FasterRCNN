@@ -41,6 +41,11 @@ class AugmentationParams:
     horizontal_flip_p: float
     brightness_contrast_p: float
     min_visibility: float
+    # low-light augmentation; defaults = off, so older callers keep working
+    low_light_p: float = 0.0
+    low_light_brightness_min: float = 1.0
+    low_light_brightness_max: float = 1.0
+    low_light_blur_p: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -104,3 +109,5 @@ class TrackingConfig:
 class RegistryConfig:
     model_name: str
     promotion_margin: float
+    dark_promotion_margin: float = 0.10
+    max_regression: float = 0.03

@@ -10,11 +10,13 @@ from mlflow.exceptions import MlflowException
 
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.tracking.promotion import SliceScores
 
 logger = get_logger(__name__)
 
 CHAMPION_ALIAS = "champion"
 PROMOTION_METRIC_TAG = "test_map_50"
+DARK_METRIC_TAG = "test_dark_map_50"
 
 
 class ModelRegistrar:
@@ -55,18 +57,43 @@ class ModelRegistrar:
                 "before promoting a new model."
             ) from None
 
-    def register(self, training_run_id: str, evaluation_run_id: str, test_map_50: float) -> str:
+    def champion_scores(self) -> SliceScores | None:
+        """The champion's normal and dark scores. dark is None for versions evaluated before slices existed."""
+        normal = self.champion_score()  # validates the normal tag, handles "no champion"
+        if normal is None:
+            return None
+        version_number = self.client.get_registered_model(self.model_name).aliases[CHAMPION_ALIAS]
+        raw = self.client.get_model_version(self.model_name, str(version_number)).tags.get(DARK_METRIC_TAG)
+        if raw is None:
+            return SliceScores(normal=normal, dark=None)
+        try:
+            return SliceScores(normal=normal, dark=float(raw))
+        except ValueError:
+            raise CustomException(
+                f"Champion version {version_number} has an invalid '{DARK_METRIC_TAG}' tag: {raw!r}"
+            ) from None
+
+    def register(
+        self,
+        training_run_id: str,
+        evaluation_run_id: str,
+        test_map_50: float,
+        test_dark_map_50: float | None = None,
+    ) -> str:
         """Create a new version from the training run's model artifact. Never moves the alias."""
         self.ensure_registered_model()
+        tags = {
+            PROMOTION_METRIC_TAG: str(test_map_50),  # str(float) round-trips exactly with float()
+            "training_run_id": training_run_id,
+            "evaluation_run_id": evaluation_run_id,
+        }
+        if test_dark_map_50 is not None:
+            tags[DARK_METRIC_TAG] = str(test_dark_map_50)
         version = self.client.create_model_version(
             name=self.model_name,
             source=f"runs:/{training_run_id}/model",
             run_id=training_run_id,
-            tags={
-                PROMOTION_METRIC_TAG: str(test_map_50),  # str(float) round-trips exactly with float()
-                "training_run_id": training_run_id,
-                "evaluation_run_id": evaluation_run_id,
-            },
+            tags=tags,
         )
         logger.info(f"Registered '{self.model_name}' version {version.version} ({PROMOTION_METRIC_TAG}={test_map_50})")
         return str(version.version)

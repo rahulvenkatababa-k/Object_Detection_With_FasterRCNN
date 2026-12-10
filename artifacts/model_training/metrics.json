@@ -1,11 +1,11 @@
 {
-  "best_epoch": 4,
-  "best_map": 0.4135212004184723,
-  "best_map_50": 0.8397858738899231,
-  "best_map_75": 0.3432615399360657,
-  "epochs_trained": 9,
+  "best_epoch": 14,
+  "best_map": 0.4018822908401489,
+  "best_map_50": 0.8371386528015137,
+  "best_map_75": 0.26312291622161865,
+  "epochs_trained": 19,
   "stopped_early": true,
-  "train_minutes": 7.82,
+  "train_minutes": 14.92,
   "backbone": "resnet50_fpn",
   "device": "cuda"
 }

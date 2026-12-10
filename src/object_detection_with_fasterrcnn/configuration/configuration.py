@@ -275,12 +275,23 @@ class ConfigurationManager:
     def get_augmentation_params(self) -> AugmentationParams:
         name = "augmentation"
         params = self._get_section(self.params, name)
+
+        def unit(key: str) -> float:
+            return self._require_number(params, key, name, min_value=0.0, max_value=1.0)
+
+        low_min, low_max = unit("low_light_brightness_min"), unit("low_light_brightness_max")
+        if low_min > low_max:
+            raise CustomException(
+                f"{name}.low_light_brightness_min ({low_min}) must be <= low_light_brightness_max ({low_max})"
+            )
         return AugmentationParams(
-            horizontal_flip_p=self._require_number(params, "horizontal_flip_p", name, min_value=0.0, max_value=1.0),
-            brightness_contrast_p=self._require_number(
-                params, "brightness_contrast_p", name, min_value=0.0, max_value=1.0
-            ),
-            min_visibility=self._require_number(params, "min_visibility", name, min_value=0.0, max_value=1.0),
+            horizontal_flip_p=unit("horizontal_flip_p"),
+            brightness_contrast_p=unit("brightness_contrast_p"),
+            min_visibility=unit("min_visibility"),
+            low_light_p=unit("low_light_p"),
+            low_light_brightness_min=low_min,
+            low_light_brightness_max=low_max,
+            low_light_blur_p=unit("low_light_blur_p"),
         )
 
     def get_model_training_config(self) -> ModelTrainingConfig:
@@ -416,4 +427,8 @@ class ConfigurationManager:
         return RegistryConfig(
             model_name=self._require_non_blank_str(section, "model_name", name),
             promotion_margin=self._require_number(params, "promotion_margin", name, min_value=0.0, max_value=1.0),
+            dark_promotion_margin=self._require_number(
+                params, "dark_promotion_margin", name, min_value=0.0, max_value=1.0
+            ),
+            max_regression=self._require_number(params, "max_regression", name, min_value=0.0, max_value=1.0),
         )

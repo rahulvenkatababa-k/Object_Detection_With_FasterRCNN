@@ -18,18 +18,16 @@ from object_detection_with_fasterrcnn.constants import ROOT_DIR
 from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
+from object_detection_with_fasterrcnn.monitoring.constants import CHAMPION_ALIAS, REFERENCE_RUN_TAG
 from object_detection_with_fasterrcnn.monitoring.reference import Detector
-from object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation import (
-    REFERENCE_RUN_TAG,
-    _build_and_log_reference,
-)
+from object_detection_with_fasterrcnn.pipeline.stage_05_model_evaluation import _build_and_log_reference
 from object_detection_with_fasterrcnn.tracking.run_context import get_git_commit, require_tracking_uri
 from object_detection_with_fasterrcnn.utils.env import load_env_file
 from object_detection_with_fasterrcnn.utils.torch_utils import select_device
 
 logger = get_logger(__name__)
 
-CHAMPION_ALIAS = "champion"
+
 MODEL_FILENAME = "best_model.pt"
 DEFAULT_MODEL_DIR = ROOT_DIR / "build" / "model"
 

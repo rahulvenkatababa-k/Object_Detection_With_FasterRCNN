@@ -42,6 +42,10 @@ data_validation:
 augmentation:
   horizontal_flip_p: 0.5
   brightness_contrast_p: 0.3
+  low_light_p: 0.4
+  low_light_brightness_min: 0.25
+  low_light_brightness_max: 0.8
+  low_light_blur_p: 0.3
   min_visibility: 0.3
 model_training:
   backbone: resnet50_fpn
@@ -69,6 +73,8 @@ model_evaluation:
   device: auto
 registry:
   promotion_margin: 0.03
+  dark_promotion_margin: 0.10
+  max_regression: 0.03
 """
 
 TRAINING_BLOCK = """model_training:
@@ -504,6 +510,8 @@ def test_registry_config_values(make_manager) -> None:
 
     assert config.model_name == "gun-detector"
     assert isinstance(config.promotion_margin, float) and config.promotion_margin == 0.03
+    assert config.dark_promotion_margin == 0.10
+    assert config.max_regression == 0.03
 
 
 @pytest.mark.parametrize(

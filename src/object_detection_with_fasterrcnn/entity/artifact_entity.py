@@ -47,3 +47,4 @@ class ModelEvaluationArtifact:
     map_50: float
     precision: float
     recall: float
+    dark_map_50: float | None = None

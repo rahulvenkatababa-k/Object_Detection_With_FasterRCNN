@@ -10,9 +10,18 @@ from object_detection_with_fasterrcnn.entity.artifact_entity import ModelEvaluat
 from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig, RegistryConfig
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
+from object_detection_with_fasterrcnn.monitoring.constants import (
+    REFERENCE_ARTIFACT_DIR,
+    REFERENCE_FILENAME,
+    REFERENCE_RUN_TAG,
+)
 from object_detection_with_fasterrcnn.monitoring.reference import Detector, build_reference, load_test_samples
 from object_detection_with_fasterrcnn.tracking.mlflow_tracker import MLflowTracker
-from object_detection_with_fasterrcnn.tracking.promotion import should_promote
+from object_detection_with_fasterrcnn.tracking.promotion import (
+    PromotionRules,
+    SliceScores,
+    decide_promotion,
+)
 from object_detection_with_fasterrcnn.tracking.registry import ModelRegistrar
 from object_detection_with_fasterrcnn.tracking.run_context import (
     CODE_PATHS,
@@ -28,11 +37,6 @@ from object_detection_with_fasterrcnn.utils.torch_utils import select_device
 
 logger = get_logger(__name__)
 STAGE_NAME = "Model Evaluation"
-
-REFERENCE_FILENAME = "reference.parquet"
-REFERENCE_ARTIFACT_DIR = "reference"
-# Model-version tag the drift job follows to find the reference for a version.
-REFERENCE_RUN_TAG = "reference_run_id"
 
 
 def _make_detector(config: ModelEvaluationConfig) -> Detector:
@@ -62,31 +66,38 @@ def _register_and_maybe_promote(
     tracker: ExperimentTracker,
     training_run_id: str,
     evaluation_run_id: str,
-    test_map_50: float,
+    artifact: ModelEvaluationArtifact,
 ) -> str:
     registrar = ModelRegistrar(registry.model_name)
 
-    champion = registrar.champion_score()  # 1. previous champion (None if none yet)
-    promote = should_promote(test_map_50, champion, registry.promotion_margin)  # 2. decide first
+    champion = registrar.champion_scores()  # 1. previous champion (None if none yet)
+    candidate = SliceScores(normal=artifact.map_50, dark=artifact.dark_map_50)
+    rules = PromotionRules(registry.promotion_margin, registry.dark_promotion_margin, registry.max_regression)
+    promote, reason = decide_promotion(candidate, champion, rules)  # 2. decide first
 
     existing = registrar.find_version(training_run_id)  # 3. reuse if already registered
     reused_existing = existing is not None
-    version = existing if reused_existing else registrar.register(training_run_id, evaluation_run_id, test_map_50)
+    version = (
+        existing
+        if reused_existing
+        else registrar.register(training_run_id, evaluation_run_id, artifact.map_50, artifact.dark_map_50)
+    )
     if promote:
         registrar.promote(version)  # 4. only winners
 
-    tracker.set_tags(  # 5. the outcome, visible on the evaluation run
+    tracker.set_tags(  # 5. the outcome AND the reason, visible on the evaluation run
         {
             "registered_version": version,
             "promoted": "true" if promote else "false",
-            "previous_champion_test_map_50": "none" if champion is None else str(champion),
+            "promotion_reason": reason,
+            "previous_champion_test_map_50": "none" if champion is None else str(champion.normal),
+            "previous_champion_test_dark_map_50": "none"
+            if champion is None or champion.dark is None
+            else str(champion.dark),
             "reused_existing_version": "true" if reused_existing else "false",
         }
     )
-    logger.info(
-        f"Version {version}: test_map_50={test_map_50:.4f}, champion={champion}, "
-        f"margin={registry.promotion_margin} -> {'PROMOTED' if promote else 'not promoted'}"
-    )
+    logger.info(f"Version {version}: {'PROMOTED' if promote else 'not promoted'} | {reason}")
     return version
 
 
@@ -117,7 +128,7 @@ def run_tracked_evaluation(
         # Only models that passed the gate get a reference: only they can be deployed.
         _build_and_log_reference(config, make_detector(config))
 
-        version = _register_and_maybe_promote(registry, tracker, info.run_id, run.info.run_id, artifact.map_50)
+        version = _register_and_maybe_promote(registry, tracker, info.run_id, run.info.run_id, artifact)
         # Point the version at THIS run's reference, also when the version was reused.
         MlflowClient().set_model_version_tag(registry.model_name, version, REFERENCE_RUN_TAG, run.info.run_id)
     return artifact
