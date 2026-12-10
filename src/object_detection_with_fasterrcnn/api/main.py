@@ -1,6 +1,6 @@
 import logging
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
 from typing import Annotated
 
@@ -12,6 +12,7 @@ from object_detection_with_fasterrcnn.api.schemas import DetectionOut, Predictio
 from object_detection_with_fasterrcnn.api.settings import DEFAULT_MAX_IMAGE_PIXELS, DEFAULT_MAX_UPLOAD_BYTES
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger
+from object_detection_with_fasterrcnn.monitoring.features import image_features, prediction_features
 from object_detection_with_fasterrcnn.utils.image_utils import (
     ImageTooLargeError,
     InvalidImageError,
@@ -27,7 +28,13 @@ REQUEST_ID_HEADER = "X-Request-ID"
 # Probes (every few seconds) and scrapes (every 15 s) would flood the logs; they're still counted in metrics.
 QUIET_PATHS = {"/health", "/ready", "/metrics"}
 
+# The drift job searches Loki for this exact message. Bump the version if the fields change,
+# so the job can tell old and new records apart.
+PREDICTION_RECORD_MESSAGE = "prediction_record"
+PREDICTION_RECORD_VERSION = 1
+
 access_logger = get_logger("object_detection_with_fasterrcnn.api.access")
+prediction_logger = get_logger("object_detection_with_fasterrcnn.api.predictions")
 
 
 def _log_access(request: Request, status: int, seconds: float, exc_info: bool = False) -> None:
@@ -45,6 +52,25 @@ def _log_access(request: Request, status: int, seconds: float, exc_info: bool = 
         },
         exc_info=exc_info,
     )
+
+
+def _log_prediction_record(image, scores: Sequence[float], score_threshold: float) -> None:
+    """One line of numbers per successful prediction: the production dataset for drift checks.
+
+    Never the image itself, only numbers. Monitoring must never break serving,
+    so any failure here becomes a warning and the response still goes out.
+    """
+    try:
+        fields = {
+            "record_version": PREDICTION_RECORD_VERSION,
+            "score_threshold": float(score_threshold),
+            **image_features(image),
+            **prediction_features(scores),
+        }
+    except Exception:
+        prediction_logger.warning("Could not compute prediction record", exc_info=True)
+        return
+    prediction_logger.info(PREDICTION_RECORD_MESSAGE, extra=fields)
 
 
 def create_app(
@@ -107,6 +133,7 @@ def create_app(
         detections = [DetectionOut(box=list(item.box), score=item.score) for item in raw_detections]
         metrics.predictions.inc()  # "the till": only after a successful prediction
         metrics.detections.inc(len(detections))
+        _log_prediction_record(image, [d.score for d in detections], predictor.score_threshold)
         return PredictionResponse(
             detections=detections,
             count=len(detections),

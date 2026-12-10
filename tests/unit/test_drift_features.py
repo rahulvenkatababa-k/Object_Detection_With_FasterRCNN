@@ -1,6 +1,7 @@
 import json
 import math
 
+import numpy as np
 import pytest
 from PIL import Image, ImageEnhance, ImageFilter
 
@@ -66,12 +67,32 @@ def test_sharpness_uses_float_maths_not_uint8_wraparound():
     # On uint8 that would wrap around and give a wrong, smaller variance.
     img = Image.new("L", (5, 5), 0)
     img.putpixel((2, 2), 255)
-    feats = image_features(img.convert("RGB"))
+    feats = image_features(img.convert("RGB"), analysis_side=None)
     # Laplacian over the 3x3 interior: centre -1020, its 4 neighbours +255, 4 corners 0.
     values = [-1020.0] + [255.0] * 4 + [0.0] * 4
     mean = sum(values) / len(values)
     expected = sum((v - mean) ** 2 for v in values) / len(values)
     assert feats["sharpness"] == pytest.approx(expected)
+
+
+def test_sharpness_is_comparable_across_resolutions():
+    # Same scene at 1024 px and 2048 px: both are measured at 512 px, so they match.
+    small = _checkerboard(size=1024, cell=64)
+    large = small.resize((2048, 2048), Image.Resampling.NEAREST)
+    s_small = image_features(small)["sharpness"]
+    s_large = image_features(large)["sharpness"]
+    assert s_large == pytest.approx(s_small, rel=0.25)
+
+
+def test_size_features_come_from_the_original_not_the_analysis_copy():
+    feats = image_features(Image.new("RGB", (2000, 1000), "gray"))
+    assert (feats["width"], feats["height"]) == (2000.0, 1000.0)
+
+
+def test_accepts_numpy_arrays_like_the_api_decoder_returns():
+    pil = _checkerboard()
+    array = np.asarray(pil)  # HxWx3 uint8
+    assert image_features(array) == pytest.approx(image_features(pil))
 
 
 @pytest.mark.parametrize("mode", ["L", "RGBA", "P"])
