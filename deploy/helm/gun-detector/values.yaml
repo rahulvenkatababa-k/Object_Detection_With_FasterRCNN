@@ -1,7 +1,7 @@
 api:
   image:
     repository: gun-detector-api
-    tag: ""                  
+    tag: "v2"                  
     pullPolicy: IfNotPresent
   replicas: 2
   torchThreads: 4            

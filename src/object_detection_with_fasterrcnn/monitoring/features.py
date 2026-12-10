@@ -15,6 +15,11 @@ from PIL import Image
 # size makes test-set images and production images comparable.
 ANALYSIS_SIDE = 512
 
+# The columns every drift dataset has, in this order: reference and production alike.
+IMAGE_FEATURES = ("width", "height", "aspect_ratio", "brightness", "contrast", "sharpness")
+PREDICTION_FEATURES = ("count", "max_score", "mean_score")
+FEATURE_COLUMNS = ("score_threshold", *IMAGE_FEATURES, *PREDICTION_FEATURES)
+
 # Below this size there are no "centre" pixels with 4 neighbours.
 _MIN_LAPLACIAN_SIDE = 3
 
@@ -84,4 +89,22 @@ def prediction_features(scores: Sequence[float]) -> dict[str, float]:
         "count": float(len(scores)),
         "max_score": float(max(scores)),
         "mean_score": float(sum(scores) / len(scores)),
+    }
+
+
+def record_features(
+    image: Image.Image | np.ndarray,
+    scores: Sequence[float],
+    score_threshold: float,
+) -> dict[str, float]:
+    """The single definition of a drift record.
+
+    The API logs exactly this per request, and the reference builder computes
+    exactly this per test image, so the two can never disagree about what a
+    feature means.
+    """
+    return {
+        "score_threshold": float(score_threshold),
+        **image_features(image),
+        **prediction_features(scores),
     }

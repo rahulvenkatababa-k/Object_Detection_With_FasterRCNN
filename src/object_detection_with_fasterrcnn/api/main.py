@@ -12,7 +12,7 @@ from object_detection_with_fasterrcnn.api.schemas import DetectionOut, Predictio
 from object_detection_with_fasterrcnn.api.settings import DEFAULT_MAX_IMAGE_PIXELS, DEFAULT_MAX_UPLOAD_BYTES
 from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger
-from object_detection_with_fasterrcnn.monitoring.features import image_features, prediction_features
+from object_detection_with_fasterrcnn.monitoring.features import record_features
 from object_detection_with_fasterrcnn.utils.image_utils import (
     ImageTooLargeError,
     InvalidImageError,
@@ -61,12 +61,7 @@ def _log_prediction_record(image, scores: Sequence[float], score_threshold: floa
     so any failure here becomes a warning and the response still goes out.
     """
     try:
-        fields = {
-            "record_version": PREDICTION_RECORD_VERSION,
-            "score_threshold": float(score_threshold),
-            **image_features(image),
-            **prediction_features(scores),
-        }
+        fields = {"record_version": PREDICTION_RECORD_VERSION, **record_features(image, scores, score_threshold)}
     except Exception:
         prediction_logger.warning("Could not compute prediction record", exc_info=True)
         return

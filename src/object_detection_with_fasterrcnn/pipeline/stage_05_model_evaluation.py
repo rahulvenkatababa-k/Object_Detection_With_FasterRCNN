@@ -1,13 +1,16 @@
 from pathlib import Path
 
 import mlflow
+from mlflow import MlflowClient
 
 from object_detection_with_fasterrcnn.components.model_evaluator import ModelEvaluator
 from object_detection_with_fasterrcnn.configuration.configuration import ConfigurationManager
 from object_detection_with_fasterrcnn.constants import ROOT_DIR
 from object_detection_with_fasterrcnn.entity.artifact_entity import ModelEvaluationArtifact
 from object_detection_with_fasterrcnn.entity.config_entity import ModelEvaluationConfig, RegistryConfig
+from object_detection_with_fasterrcnn.inference.predictor import Predictor
 from object_detection_with_fasterrcnn.logger.logger import get_logger, setup_logging
+from object_detection_with_fasterrcnn.monitoring.reference import Detector, build_reference, load_test_samples
 from object_detection_with_fasterrcnn.tracking.mlflow_tracker import MLflowTracker
 from object_detection_with_fasterrcnn.tracking.promotion import should_promote
 from object_detection_with_fasterrcnn.tracking.registry import ModelRegistrar
@@ -21,9 +24,37 @@ from object_detection_with_fasterrcnn.tracking.run_context import (
 from object_detection_with_fasterrcnn.tracking.run_info import read_run_info
 from object_detection_with_fasterrcnn.tracking.tracker import ExperimentTracker
 from object_detection_with_fasterrcnn.utils.env import load_env_file
+from object_detection_with_fasterrcnn.utils.torch_utils import select_device
 
 logger = get_logger(__name__)
 STAGE_NAME = "Model Evaluation"
+
+REFERENCE_FILENAME = "reference.parquet"
+REFERENCE_ARTIFACT_DIR = "reference"
+# Model-version tag the drift job follows to find the reference for a version.
+REFERENCE_RUN_TAG = "reference_run_id"
+
+
+def _make_detector(config: ModelEvaluationConfig) -> Detector:
+    """The same Predictor class and threshold the API uses, on the evaluation device."""
+    return Predictor(
+        model_path=config.model_file,
+        score_threshold=config.score_threshold,
+        device=str(select_device(config.device)),
+    )
+
+
+def _build_and_log_reference(config: ModelEvaluationConfig, detector: Detector) -> Path:
+    """Compute the drift reference on the test split and attach it to the active run."""
+    reference = build_reference(load_test_samples(config.test_file), config.raw_data_dir, detector)
+    out_file = Path(config.root_dir) / REFERENCE_FILENAME
+    out_file.parent.mkdir(parents=True, exist_ok=True)
+    reference.to_parquet(out_file, index=False)
+
+    mlflow.log_artifact(str(out_file), artifact_path=REFERENCE_ARTIFACT_DIR)
+    mlflow.set_tag("reference_rows", str(len(reference)))
+    logger.info(f"Drift reference: {len(reference)} test images -> {REFERENCE_ARTIFACT_DIR}/{REFERENCE_FILENAME}")
+    return out_file
 
 
 def _register_and_maybe_promote(
@@ -32,7 +63,7 @@ def _register_and_maybe_promote(
     training_run_id: str,
     evaluation_run_id: str,
     test_map_50: float,
-) -> None:
+) -> str:
     registrar = ModelRegistrar(registry.model_name)
 
     champion = registrar.champion_score()  # 1. previous champion (None if none yet)
@@ -56,12 +87,14 @@ def _register_and_maybe_promote(
         f"Version {version}: test_map_50={test_map_50:.4f}, champion={champion}, "
         f"margin={registry.promotion_margin} -> {'PROMOTED' if promote else 'not promoted'}"
     )
+    return version
 
 
 def run_tracked_evaluation(
     config: ModelEvaluationConfig,
     registry: RegistryConfig,
     dvc_lock_path: Path = ROOT_DIR / "dvc.lock",
+    make_detector=_make_detector,
 ) -> ModelEvaluationArtifact:
     tracking_uri = require_tracking_uri()
     logger.info(f"The experiment is getting tracked at {tracking_uri}")
@@ -81,7 +114,12 @@ def run_tracked_evaluation(
         # raises on a failed gate -> nothing below runs, nothing is registered
         artifact = ModelEvaluator(config=config, tracker=tracker).initiate_model_evaluation()
 
-        _register_and_maybe_promote(registry, tracker, info.run_id, run.info.run_id, artifact.map_50)
+        # Only models that passed the gate get a reference: only they can be deployed.
+        _build_and_log_reference(config, make_detector(config))
+
+        version = _register_and_maybe_promote(registry, tracker, info.run_id, run.info.run_id, artifact.map_50)
+        # Point the version at THIS run's reference, also when the version was reused.
+        MlflowClient().set_model_version_tag(registry.model_name, version, REFERENCE_RUN_TAG, run.info.run_id)
     return artifact
 
 

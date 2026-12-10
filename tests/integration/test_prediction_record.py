@@ -136,10 +136,10 @@ def test_failed_requests_write_no_record(captured, data, content_type, status):
 
 
 def test_feature_failure_does_not_break_the_prediction(captured, monkeypatch):
-    def _boom(image):
+    def _boom(*args, **kwargs):
         raise RuntimeError("feature bug")
 
-    monkeypatch.setattr(main, "image_features", _boom)
+    monkeypatch.setattr(main, "record_features", _boom)
 
     with _client() as client:
         response = _post(client)
