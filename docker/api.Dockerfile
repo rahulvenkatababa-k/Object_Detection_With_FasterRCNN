@@ -29,6 +29,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # Stage 2: runtime
 FROM ${PYTHON_IMAGE} AS runtime
 
+# The base image is pinned by digest (reproducible), so it can predate Debian security fixes.
+# Apply them at build time; Trivy in CI verifies nothing fixable is left.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # Fixed numeric UID/GID so Kubernetes can verify "not root"
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app

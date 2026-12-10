@@ -22,6 +22,12 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # stage 2: rutime
 FROM ${PYTHON_IMAGE} AS runtime
 
+# The base image is pinned by digest (reproducible), so it can predate Debian security fixes.
+# Apply them at build time; Trivy in CI verifies nothing fixable is left.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/*
+
 # gradio and hugging face requires home 
 RUN groupadd --system --gid 10001 app \
     && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app --shell /usr/sbin/nologin app

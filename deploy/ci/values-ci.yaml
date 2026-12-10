@@ -1,0 +1,24 @@
+# Sized for GitHub-hosted runners: Kubernetes' own system pods already reserve ~1 CPU,
+# so the API's request must stay small or the pod stays Pending ("Insufficient cpu").
+api:
+  replicas: 1
+  torchThreads: 2            # keep equal to limits.cpu
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  probes:
+    startup:
+      failureThreshold: 90   # 3 min: shared runner CPUs load the model slower than a laptop
+
+ui:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
