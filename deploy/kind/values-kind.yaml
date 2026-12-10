@@ -9,3 +9,5 @@ metrics:
     enabled: true
   grafanaDashboard:
     enabled: true
+  prometheusRule:
+    enabled: true
