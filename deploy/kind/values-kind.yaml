@@ -4,6 +4,12 @@ gateway:
 ui:
   publicUrl: "http://gun.localhost:8080"
 
+api:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 500m
+      memory: 1Gi
 metrics:
   serviceMonitor:
     enabled: true

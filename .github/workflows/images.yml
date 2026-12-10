@@ -23,6 +23,7 @@ concurrency:
 env:
   API_IMAGE: ghcr.io/${{ github.repository_owner }}/gun-detector-api
   UI_IMAGE: ghcr.io/${{ github.repository_owner }}/gun-detector-ui
+  DRIFT_IMAGE: ghcr.io/${{ github.repository_owner }}/gun-drift-check
   TRIVY_IMAGE: aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
 
 jobs:
@@ -83,8 +84,9 @@ jobs:
           docker build -f docker/api.Dockerfile "${LABELS[@]}" \
             -t "$API_IMAGE:$SHA_TAG" -t "$API_IMAGE:$MODEL_TAG-$SHA_TAG" .
           docker build -f docker/ui.Dockerfile "${LABELS[@]}" -t "$UI_IMAGE:$SHA_TAG" .
+          # No model inside, so no model tag. The build fails if torch/cv2 leak in (import check).
+          docker build -f docker/drift.Dockerfile "${LABELS[@]}" -t "$DRIFT_IMAGE:$SHA_TAG" .
           docker images
-
 
       # 3. Scan: fail on HIGH/CRITICAL vulnerabilities that already have a fix
       - name: Scan images with Trivy
@@ -92,7 +94,7 @@ jobs:
           SHA_TAG: ${{ steps.tags.outputs.sha }}
         run: |
           mkdir -p "$HOME/.cache/trivy"
-          for image in "$API_IMAGE:$SHA_TAG" "$UI_IMAGE:$SHA_TAG"; do
+          for image in "$API_IMAGE:$SHA_TAG" "$UI_IMAGE:$SHA_TAG" "$DRIFT_IMAGE:$SHA_TAG"; do
             echo "::group::Trivy $image"
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
@@ -116,8 +118,12 @@ jobs:
           SHA_TAG: ${{ steps.tags.outputs.sha }}
         run: |
           mkdir -p trivy-results
-          for name in api ui; do
-            if [ "$name" = api ]; then image="$API_IMAGE:$SHA_TAG"; else image="$UI_IMAGE:$SHA_TAG"; fi
+          for name in api ui drift; do
+            case "$name" in
+              api)   image="$API_IMAGE:$SHA_TAG" ;;
+              ui)    image="$UI_IMAGE:$SHA_TAG" ;;
+              drift) image="$DRIFT_IMAGE:$SHA_TAG" ;;
+            esac
             docker run --rm \
               -v /var/run/docker.sock:/var/run/docker.sock \
               -v "$HOME/.cache/trivy:/root/.cache/trivy" \
@@ -143,11 +149,19 @@ jobs:
           sarif_file: trivy-results/ui.sarif
           category: trivy-ui
 
+      - name: Upload Trivy results (drift)
+        if: always() && steps.build.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-results/drift.sarif
+          category: trivy-drift
+
       - name: Reclaim build cache before the kind test
         run: |
           docker builder prune --all --force
           df -h /
-      # 4. Deploy test: your Helm chart on a throwaway cluster, plus one real prediction
+      # 4. Deploy test: your Helm chart on a throwaway cluster, plus one real prediction.
+      #    The drift image is not loaded: drift checks need Loki + Pushgateway, which CI has not got.
       - name: End-to-end test on kind
         env:
           SHA_TAG: ${{ steps.tags.outputs.sha }}
@@ -192,3 +206,4 @@ jobs:
           docker push "$API_IMAGE:$SHA_TAG"
           docker push "$API_IMAGE:$MODEL_TAG-$SHA_TAG"
           docker push "$UI_IMAGE:$SHA_TAG"
+          docker push "$DRIFT_IMAGE:$SHA_TAG"
