@@ -28,12 +28,13 @@ env:
 jobs:
   release:
     name: Build, scan, deploy-test, push
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository    
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
       contents: read
-      packages: write          # push to GHCR with the built-in token (only used on main)
+      packages: write # push to GHCR with the built-in token (only used on main)
+      security-events: write         # upload Trivy results to the Security tab
     steps:
       - name: Free disk space on the runner
         run: |
@@ -72,6 +73,7 @@ jobs:
 
       # 2. Build (labels link the images to this repo and commit)
       - name: Build images
+        id: build
         env:
           SHA_TAG: ${{ steps.tags.outputs.sha }}
           MODEL_TAG: ${{ steps.tags.outputs.model }}
@@ -82,6 +84,7 @@ jobs:
             -t "$API_IMAGE:$SHA_TAG" -t "$API_IMAGE:$MODEL_TAG-$SHA_TAG" .
           docker build -f docker/ui.Dockerfile "${LABELS[@]}" -t "$UI_IMAGE:$SHA_TAG" .
           docker images
+
 
       # 3. Scan: fail on HIGH/CRITICAL vulnerabilities that already have a fix
       - name: Scan images with Trivy
@@ -105,6 +108,41 @@ jobs:
                 "$image"
             echo "::endgroup::"
           done
+      # Same scan as the gate, written as SARIF. Runs even if the gate failed,
+      # so the findings that blocked the build show up as alerts.
+      - name: Trivy SARIF reports
+        if: always() && steps.build.outcome == 'success'
+        env:
+          SHA_TAG: ${{ steps.tags.outputs.sha }}
+        run: |
+          mkdir -p trivy-results
+          for name in api ui; do
+            if [ "$name" = api ]; then image="$API_IMAGE:$SHA_TAG"; else image="$UI_IMAGE:$SHA_TAG"; fi
+            docker run --rm \
+              -v /var/run/docker.sock:/var/run/docker.sock \
+              -v "$HOME/.cache/trivy:/root/.cache/trivy" \
+              -v "$PWD:/src" \
+              "$TRIVY_IMAGE" image \
+                --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+                --ignorefile /src/.trivyignore \
+                --format sarif --output "/src/trivy-results/$name.sarif" \
+                --no-progress "$image"
+          done
+
+      - name: Upload Trivy results (API)
+        if: always() && steps.build.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3         # v4.39.6
+        with:
+          sarif_file: trivy-results/api.sarif
+          category: trivy-api
+
+      - name: Upload Trivy results (UI)
+        if: always() && steps.build.outcome == 'success'
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: trivy-results/ui.sarif
+          category: trivy-ui
+
       - name: Reclaim build cache before the kind test
         run: |
           docker builder prune --all --force
