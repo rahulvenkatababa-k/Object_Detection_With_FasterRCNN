@@ -248,11 +248,3 @@ uv run python -m object_detection_with_fasterrcnn.tracking.backfill_reference
 - Retraining with the same recipe gave test mAP 0.901 vs 0.823 — run-to-run variance is large, which matters when setting `max_regression`.
 
 ---
-
-## Next steps
-
-- Label the 30 real night images and make them a real evaluation slice, replacing (or complementing) the synthetic one.
-- Measure retraining variance across seeds and re-set the promotion margins from it.
-- Train a stronger challenger (lower `low_light_p`, more epochs) that passes the gate without an override.
-- Add an alert receiver with severity-based routing.
-- `values.schema.json` for the chart; warm-up inference to remove the ~20 s cold start.
