@@ -1,13 +1,33 @@
+import logging
+
 import gradio as gr
 from PIL import Image
 
+from object_detection_with_fasterrcnn.logger.logger import get_logger
 from object_detection_with_fasterrcnn.ui.client import ApiError, DetectionClient, PredictionResult
 from object_detection_with_fasterrcnn.ui.render import draw_detections, encode_jpeg, filter_detections, prepare_image
+from object_detection_with_fasterrcnn.utils.request_context import request_id_var
 
 TABLE_HEADERS = ["#", "score", "x1", "y1", "x2", "y2"]
 DEFAULT_MIN_SCORE = 0.5
 
 UiState = tuple[Image.Image, PredictionResult] | None
+
+logger = get_logger(__name__)
+
+
+def _log_for_request(request_id: str | None, level: int, message: str, **fields) -> None:
+    """Log one line tagged with this request's ID.
+
+    The RequestIdFilter reads request_id_var, so set it for the duration of the
+    call and restore the previous value afterwards. This keeps the UI line and
+    the API line searchable by the same ID in Loki.
+    """
+    token = request_id_var.set(request_id)
+    try:
+        logger.log(level, message, extra=fields)
+    finally:
+        request_id_var.reset(token)
 
 
 def check_api(client: DetectionClient) -> str:
@@ -50,7 +70,21 @@ def detect(client: DetectionClient, image: Image.Image | None, min_score: float)
     try:
         result = client.predict(encode_jpeg(prepared), filename="upload.jpg", content_type="image/jpeg")
     except ApiError as exc:
+        _log_for_request(
+            exc.request_id,
+            logging.WARNING,
+            "Prediction failed",
+            status=exc.status,
+            error=exc.message,
+        )
         raise gr.Error(_error_text(exc)) from exc
+    _log_for_request(
+        result.request_id,
+        logging.INFO,
+        "Prediction received",
+        count=len(result.detections),
+        latency_ms=round(result.latency_ms, 1),
+    )
     annotated, summary, rows = _view(prepared, result, min_score)
     return annotated, summary, rows, (prepared, result)
 
