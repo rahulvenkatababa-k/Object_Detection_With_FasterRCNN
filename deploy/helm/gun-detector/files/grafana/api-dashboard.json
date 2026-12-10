@@ -130,7 +130,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(up{namespace=\"$namespace\", service=~\".+-api\"})"
+          "expr": "sum(up{namespace=\"$namespace\", service=~\".+-api\"}) or vector(0)"
         }
       ]
     }

@@ -1,0 +1,53 @@
+{{- if .Values.metrics.prometheusRule.enabled }}
+{{- $ns := .Release.Namespace }}
+{{- $svc := printf "%s-api" .Release.Name }}
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-api
+  labels:
+    {{- include "gun-detector.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: gun-detector-api
+      rules:
+        # 1. Nothing to serve requests. "or vector(0)" makes this fire even
+        #    when every pod is gone and the up series have disappeared.
+        - alert: GunApiDown
+          expr: (sum(up{namespace="{{ $ns }}", service="{{ $svc }}"}) or vector(0)) < 1
+          for: 1m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Gun detector API has no healthy pods"
+            description: "Prometheus could not scrape any {{ $svc }} pod in {{ $ns }} for 1 minute."
+
+        # 2. Server-side failures only: 4xx is the client's mistake.
+        - alert: GunApiHighServerErrors
+          expr: |
+            (sum(rate(gun_api_requests_total{namespace="{{ $ns }}", status=~"5.."}[5m])) or vector(0))
+            /
+            sum(rate(gun_api_requests_total{namespace="{{ $ns }}", path!="/metrics"}[5m]))
+            > 0.05
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "More than 5% of API requests fail with 5xx"
+            description: {{ `"{{ $value | humanizePercentage }} of requests returned 5xx over the last 5 minutes."` }}
+
+        # 3. Exact latency check on a bucket edge instead of an estimated p95.
+        - alert: GunApiSlowPredictions
+          expr: |
+            1 - (
+              sum(rate(gun_api_request_duration_seconds_bucket{namespace="{{ $ns }}", path="/v1/predict", le="10"}[5m]))
+              /
+              sum(rate(gun_api_request_duration_seconds_count{namespace="{{ $ns }}", path="/v1/predict"}[5m]))
+            ) > 0.10
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "More than 10% of predictions take longer than 10 seconds"
+            description: {{ `"{{ $value | humanizePercentage }} of /v1/predict calls exceeded 10s over the last 5 minutes."` }}
+{{- end }}

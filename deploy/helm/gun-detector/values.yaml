@@ -60,3 +60,5 @@ metrics:
     interval: 15s
   grafanaDashboard:
     enabled: false        # needs a Grafana with the dashboard sidecar
+  prometheusRule:
+    enabled: false        # needs the Prometheus Operator CRDs
