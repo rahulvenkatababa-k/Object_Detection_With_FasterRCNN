@@ -1,7 +1,7 @@
 api:
   image:
     repository: gun-detector-api
-    tag: ""                  
+    tag: "v3"                  
     pullPolicy: IfNotPresent
   replicas: 2
   torchThreads: 4            
@@ -62,3 +62,29 @@ metrics:
     enabled: false        # needs a Grafana with the dashboard sidecar
   prometheusRule:
     enabled: false        # needs the Prometheus Operator CRDs
+
+drift:
+  enabled: false                # needs Loki, a Pushgateway and an MLflow Secret
+  image:
+    repository: gun-drift-check
+    tag: v2
+    pullPolicy: IfNotPresent
+  lokiUrl: http://loki.monitoring.svc.cluster.local:3100
+  pushgatewayUrl: http://pushgateway.monitoring:9091
+  modelName: gun-detector
+  experiment: gun-detector-drift
+  mlflowSecret: mlflow-credentials   # created with kubectl, never committed
+  checks:
+    - name: fast                     # catches sudden changes within ~1h
+      schedule: "*/30 * * * *"
+      hours: 2
+      minCurrentRows: 30
+      staleAfterSeconds: 3600        # 2 missed runs
+    - name: daily                    # the broad picture, smooths day/night cycles
+      schedule: "7 3 * * *"          # 03:07 UTC: off the hour, like any good cron
+      hours: 24
+      minCurrentRows: 30
+      staleAfterSeconds: 180000      # ~2 days: one missed daily run is tolerated
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 1Gi}

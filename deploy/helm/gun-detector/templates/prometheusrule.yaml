@@ -50,4 +50,44 @@ spec:
           annotations:
             summary: "More than 10% of predictions take longer than 10 seconds"
             description: {{ `"{{ $value | humanizePercentage }} of /v1/predict calls exceeded 10s over the last 5 minutes."` }}
+        # 4. Requests succeed but the model finds nothing: a silent ML failure.
+        - alert: GunApiNoDetections
+          expr: |
+            (sum(rate(gun_api_detections_total{namespace="{{ $ns }}"}[30m])) or vector(0)) == 0
+            and
+            sum(rate(gun_api_predictions_total{namespace="{{ $ns }}"}[30m])) > 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: "Predictions are served but nothing is detected"
+            description: "Requests succeed, yet the model returned zero detections for 30 minutes. Check the drift report: the inputs may have changed (lighting, camera)."
+{{- if $.Values.drift.enabled }}
+    - name: gun-detector-drift
+      rules:
+        # Drift reported by at least 2 consecutive fast runs (for: 1h, runs every 30 min).
+        - alert: GunModelDriftDetected
+          expr: max by (window, model_version) (gun_drift_detected{job="gun-drift-check", model_name="{{ $.Values.drift.modelName }}"}) == 1
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Production data has drifted from the model's reference"
+            description: {{ `"Window {{ $labels.window }}: dataset drift for model v{{ $labels.model_version }}. Open the latest run in the MLflow experiment for the report."` }}
+        {{- range $.Values.drift.checks }}
+        # The Pushgateway keeps old values forever: alert when a check stops reporting.
+        - alert: GunDriftCheckStale
+          expr: |
+            (time() - max(gun_drift_last_success_timestamp_seconds{job="gun-drift-check", window="{{ .hours }}h"})) > {{ .staleAfterSeconds }}
+            or
+            absent(gun_drift_last_success_timestamp_seconds{job="gun-drift-check", window="{{ .hours }}h"})
+          for: 1h
+          labels:
+            severity: warning
+            window: "{{ .hours }}h"
+          annotations:
+            summary: "The {{ .name }} drift check has stopped reporting"
+            description: "No successful {{ .hours }}h drift check within {{ .staleAfterSeconds }} seconds. Check the CronJob's last Job and its logs."
+        {{- end }}
+{{- end }}
 {{- end }}

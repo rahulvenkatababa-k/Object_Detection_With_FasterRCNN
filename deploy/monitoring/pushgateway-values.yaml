@@ -1,0 +1,11 @@
+fullnameOverride: pushgateway   # Service name: pushgateway.monitoring:9091
+
+serviceMonitor:
+  enabled: true
+  # Keep the pushed `job` label (gun-drift-check) instead of replacing it with
+  # the scrape target's job name; otherwise it ends up renamed as `exported_job`.
+  honorLabels: true
+
+resources:
+  requests: {cpu: 10m, memory: 32Mi}
+  limits: {memory: 64Mi}

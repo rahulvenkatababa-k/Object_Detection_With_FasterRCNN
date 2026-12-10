@@ -7,8 +7,12 @@ data_split:
   seed: 42
 augmentation:
   horizontal_flip_p: 0.5
-  brightness_contrast_p: 0.3
-  min_visibility: 0.3   # drop a box if less than 30% of it survives augmentation
+  brightness_contrast_p: 0.3        # mild everyday variation (about +-20%)
+  low_light_p: 0.4                  # share of training images turned night-like
+  low_light_brightness_min: 0.25    # pixels multiplied by a random factor in [min, max]
+  low_light_brightness_max: 0.8     # a RANGE that contains the eval slice's 0.35, not just that point
+  low_light_blur_p: 0.3             # of those, share also blurred (motion, focus)
+  min_visibility: 0.3               # drop a box if less than 30% of it survives augmentation
 model_training:
   backbone: resnet50_fpn        # or mobilenet_v3_large_fpn (faster on CPU, less accurate)
   pretrained: true
@@ -37,3 +41,5 @@ registry:
   # champion moves only if test_map_50 beats it by at least this much;
   # observed run-to-run noise on the 66-image test set was ~0.02
   promotion_margin: 0.03
+  dark_promotion_margin: 0.10   # a dark-slice fix must be clearly bigger than the noise
+  max_regression: 0.03          # drops within run-to-run noise on the other slice are tolerated

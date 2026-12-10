@@ -249,3 +249,6 @@ test_pictures/
 # builds
 build/
 build/*
+
+artifacts/drift/
+artifacts/drift_demo/

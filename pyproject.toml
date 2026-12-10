@@ -30,7 +30,7 @@ train = [
     "dvc>=3.67.1",
     "kagglehub>=1.0.3",
     "matplotlib>=3.11.2",
-    "pandas>=3.1.1",
+    "pandas>=2.2,<3",
     "pycocotools>=2.0.11",
     "setuptools>=84.2.1",
     "torchmetrics>=1.9.0",
@@ -48,6 +48,14 @@ ui = [
     "gradio>=6.33.0",
     "httpx2>=2.17.1",
 ]
+monitoring = [
+    "evidently>=0.7.23",
+    "httpx2>=2.18.0",
+    "mlflow-skinny>=3.18.0",
+    "pillow>=13.0.0",
+    "prometheus-client>=0.26.0",
+    "python-dotenv>=1.2.4",
+]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
@@ -60,7 +68,7 @@ select = ["E", "F", "I", "UP", "B", "S"]
 "tests/**" = ["S101", "S311", "S603", "S607"]   # asserts, deliberate randomness and subprocess calls are normal in tests
 
 [tool.uv]
-default-groups = ["dev", "train", "ui"]   # plain `uv sync` installs everything on your laptop
+default-groups = ["dev", "train", "ui", "monitoring"]   # plain `uv sync` installs everything on your laptop
 
 [[tool.uv.index]]
 name = "pytorch-cpu"
@@ -84,6 +92,12 @@ torchvision = [
 ]
 
 [tool.pytest.ini_options]
+filterwarnings = [
+    "ignore::DeprecationWarning:evidently.*",
+    "ignore::DeprecationWarning:litestar.*",
+    "ignore::DeprecationWarning:mlflow.*",
+    "ignore:divide by zero encountered in divide:RuntimeWarning:scipy.*",
+]
 testpaths = ["tests"]
 markers = ["slow: heavy tests (model forward passes); skip with -m 'not slow'"]
 

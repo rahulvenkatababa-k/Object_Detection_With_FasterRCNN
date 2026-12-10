@@ -100,6 +100,9 @@ stages:
       - src/object_detection_with_fasterrcnn/tracking
       - artifacts/model_training/mlflow_run.json
       - src/object_detection_with_fasterrcnn/utils/common.py
+      - src/object_detection_with_fasterrcnn/inference/predictor.py
+      - src/object_detection_with_fasterrcnn/monitoring/features.py
+      - src/object_detection_with_fasterrcnn/monitoring/reference.py
     params:
       - model_evaluation
       - registry

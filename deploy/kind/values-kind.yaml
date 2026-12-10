@@ -11,3 +11,6 @@ metrics:
     enabled: true
   prometheusRule:
     enabled: true
+
+drift:
+  enabled: true
