@@ -1,0 +1,41 @@
+# kube-prometheus-stack tuned for a laptop kind cluster.
+fullnameOverride: kps   # short names: kps-prometheus, kps-alertmanager, kps-grafana
+
+# On kind these control-plane parts listen on 127.0.0.1 inside the node,
+# so Prometheus can't reach them. Disable them instead of living with red targets.
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false
+
+prometheus:
+  prometheusSpec:
+    scrapeInterval: 15s
+    retention: 2d
+    # By default the stack only picks up ServiceMonitors/rules labelled
+    # release=<its own release>. Accept ones from any chart (like ours).
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 100m, memory: 512Mi}
+      limits: {memory: 1Gi}
+
+alertmanager:
+  alertmanagerSpec:
+    resources:
+      requests: {cpu: 10m, memory: 64Mi}
+      limits: {memory: 128Mi}
+
+grafana:
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 1Gi}
+  sidecar:
+    dashboards:
+      # Load dashboard ConfigMaps from every namespace, not just "monitoring".
+      searchNamespace: ALL

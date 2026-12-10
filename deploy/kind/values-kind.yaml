@@ -3,3 +3,9 @@ gateway:
 
 ui:
   publicUrl: "http://gun.localhost:8080"
+
+metrics:
+  serviceMonitor:
+    enabled: true
+  grafanaDashboard:
+    enabled: true
