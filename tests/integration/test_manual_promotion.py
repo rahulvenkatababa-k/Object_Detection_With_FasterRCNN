@@ -1,6 +1,7 @@
 import mlflow
 import pytest
 from mlflow import MlflowClient
+from mlflow.exceptions import MlflowException
 
 from object_detection_with_fasterrcnn.custom_exception.custom_exception import CustomException
 from object_detection_with_fasterrcnn.tracking.manual_promotion import promote_manually
@@ -20,8 +21,10 @@ def registry(isolated_mlflow):
     client.set_registered_model_alias(NAME, CHAMPION_ALIAS, "1")
     return client
 
+
 def champion(registry) -> str:
     return str(registry.get_model_version_by_alias(NAME, CHAMPION_ALIAS).version)
+
 
 def test_moves_the_champion_and_records_why(registry):
     previous = promote_manually(NAME, "2", "dark recall 0.05 -> 0.74", client=registry, user="tester")
@@ -52,7 +55,7 @@ def test_a_reason_is_required(registry, reason):
 
 
 def test_unknown_version_fails_and_changes_nothing(registry):
-    with pytest.raises(Exception):  # MLflow raises its own RESOURCE_DOES_NOT_EXIST error
+    with pytest.raises(MlflowException, match="RESOURCE_DOES_NOT_EXIST|not found"):
         promote_manually(NAME, "99", "typo", client=registry)
     assert champion(registry) == "1"
 

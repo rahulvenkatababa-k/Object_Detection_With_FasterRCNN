@@ -96,6 +96,7 @@ filterwarnings = [
     "ignore::DeprecationWarning:evidently.*",
     "ignore::DeprecationWarning:litestar.*",
     "ignore::DeprecationWarning:mlflow.*",
+    "ignore:divide by zero encountered in divide:RuntimeWarning:scipy.*",
 ]
 testpaths = ["tests"]
 markers = ["slow: heavy tests (model forward passes); skip with -m 'not slow'"]

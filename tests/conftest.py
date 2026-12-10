@@ -5,8 +5,9 @@ os.environ.setdefault("NO_ALBUMENTATIONS_UPDATE", "1")
 from pathlib import Path
 from typing import Any
 
-import pytest
 import mlflow.tracking.fluent
+import pytest
+
 
 class RecordingTracker:
     """Fake ExperimentTracker for tests: remembers every call, logs nothing anywhere."""
