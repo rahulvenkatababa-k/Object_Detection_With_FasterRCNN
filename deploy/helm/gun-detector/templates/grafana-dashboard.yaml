@@ -1,0 +1,13 @@
+{{- if .Values.metrics.grafanaDashboard.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-grafana-dashboard
+  labels:
+    {{- include "gun-detector.labels" . | nindent 4 }}
+    # The Grafana sidecar loads every ConfigMap carrying this label.
+    grafana_dashboard: "1"
+data:
+  gun-detector-api.json: |-
+{{ .Files.Get "files/grafana/api-dashboard.json" | indent 4 }}
+{{- end }}
